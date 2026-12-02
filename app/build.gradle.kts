@@ -33,6 +33,18 @@ android {
     }
 }
 
+tasks.register<Exec>("startBackendServer") {
+    val backendDir = file("${project.rootDir}/spendmate_backend").absolutePath
+    commandLine(
+        "cmd", "/c",
+        "powershell -Command \"if (-not (Get-NetTCPConnection -LocalPort 8000 -ErrorAction SilentlyContinue)) { Start-Process python -ArgumentList '-m uvicorn main:app --host 0.0.0.0 --port 8000' -WorkingDirectory '$backendDir' -WindowStyle Hidden }\""
+    )
+}
+
+project.afterEvaluate {
+    tasks.findByName("preBuild")?.dependsOn("startBackendServer")
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))
     implementation("androidx.compose.ui:ui")
