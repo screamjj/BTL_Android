@@ -229,9 +229,10 @@ fun SpendMateScreen(
                     is ChatMessage.DraftCard -> {
                         DraftTransactionCardItem(
                             draftCard = msg,
+                            categories = uiState.categories,
                             currencyFormat = currencyFormat,
-                            onConfirm = {
-                                viewModel.confirmDraftCard(msg, index)
+                            onConfirm = { selectedCatId ->
+                                viewModel.confirmDraftCard(msg, index, selectedCatId)
                             },
                             onCancel = {
                                 viewModel.cancelDraftCard(msg, index)
@@ -274,11 +275,19 @@ fun SpendMateScreen(
 @Composable
 fun DraftTransactionCardItem(
     draftCard: ChatMessage.DraftCard,
+    categories: List<com.example.smartspend.data.local.entity.CategoryEntity>,
     currencyFormat: NumberFormat,
-    onConfirm: () -> Unit,
+    onConfirm: (selectedCategoryId: Long) -> Unit,
     onCancel: () -> Unit
 ) {
     val tx = draftCard.transaction
+    val availableCats = remember(categories, tx.type) {
+        categories.filter { it.type == tx.type }.ifEmpty { categories }
+    }
+    var selectedCategory by remember(draftCard) {
+        mutableStateOf(availableCats.firstOrNull { it.id == tx.categoryId } ?: availableCats.firstOrNull())
+    }
+    var categoryMenuExpanded by remember { mutableStateOf(false) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -325,12 +334,64 @@ fun DraftTransactionCardItem(
                             )
                         )
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Danh mục gợi ý: ${draftCard.categoryName} • Ngày: ${tx.date}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    if (draftCard.status == DraftStatus.PENDING) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Danh mục:",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Box {
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { categoryMenuExpanded = true },
+                                    label = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(selectedCategory?.name ?: draftCard.categoryName, fontWeight = FontWeight.Bold)
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Icon(
+                                                imageVector = Icons.Rounded.ArrowDropDown,
+                                                contentDescription = "Chọn danh mục",
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                DropdownMenu(
+                                    expanded = categoryMenuExpanded,
+                                    onDismissRequest = { categoryMenuExpanded = false }
+                                ) {
+                                    availableCats.forEach { cat ->
+                                        DropdownMenuItem(
+                                            text = { Text(cat.name, fontWeight = if (cat.id == selectedCategory?.id) FontWeight.Bold else FontWeight.Normal) },
+                                            onClick = {
+                                                selectedCategory = cat
+                                                categoryMenuExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            Text(
+                                text = tx.date,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "Danh mục: ${draftCard.categoryName} • Ngày: ${tx.date}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -350,7 +411,9 @@ fun DraftTransactionCardItem(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Button(
-                            onClick = onConfirm,
+                            onClick = {
+                                selectedCategory?.id?.let { onConfirm(it) } ?: onConfirm(tx.categoryId)
+                            },
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Icon(imageVector = Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))

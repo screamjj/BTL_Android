@@ -40,7 +40,8 @@ enum class Persona(val key: String, val label: String, val emoji: String, val in
 data class SpendMateState(
     val messages: List<ChatMessage> = emptyList(),
     val isTyping: Boolean = false,
-    val persona: Persona = Persona.HAPPY
+    val persona: Persona = Persona.HAPPY,
+    val categories: List<CategoryEntity> = emptyList()
 )
 
 private fun getCurrentTime(): String {
@@ -55,6 +56,11 @@ class SpendMateViewModel(
     val uiState: StateFlow<SpendMateState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            repository.allCategories.collect { cats ->
+                _uiState.update { it.copy(categories = cats) }
+            }
+        }
         _uiState.update {
             it.copy(
                 messages = listOf(
@@ -444,9 +450,11 @@ class SpendMateViewModel(
         return matched ?: pool.firstOrNull { it.name.contains("Khác", true) } ?: pool.first()
     }
 
-    fun confirmDraftCard(draftCard: ChatMessage.DraftCard, index: Int) {
+    fun confirmDraftCard(draftCard: ChatMessage.DraftCard, index: Int, selectedCategoryId: Long? = null) {
         viewModelScope.launch {
-            val confirmedTx = draftCard.transaction.copy(isAiDraft = false)
+            val catId = selectedCategoryId ?: draftCard.transaction.categoryId
+            val catName = _uiState.value.categories.firstOrNull { it.id == catId }?.name ?: draftCard.categoryName
+            val confirmedTx = draftCard.transaction.copy(categoryId = catId, isAiDraft = false)
             repository.insertTransaction(confirmedTx)
 
             // Tự động học quy tắc phân loại từ từ khóa chính của tên giao dịch
@@ -457,7 +465,7 @@ class SpendMateViewModel(
                 repository.insertAiRule(
                     com.example.smartspend.data.local.entity.AiRuleEntity(
                         keyword = keyword.lowercase(),
-                        categoryId = confirmedTx.categoryId
+                        categoryId = catId
                     )
                 )
             }
@@ -465,8 +473,8 @@ class SpendMateViewModel(
             _uiState.update { state ->
                 val newMessages = state.messages.toMutableList()
                 if (index in newMessages.indices) {
-                    newMessages[index] = draftCard.copy(status = DraftStatus.CONFIRMED)
-                    val note = if (keyword.isNotBlank()) " (SpendMate đã ghi nhớ quy tắc cho \"$keyword\")" else ""
+                    newMessages[index] = draftCard.copy(status = DraftStatus.CONFIRMED, categoryName = catName, transaction = confirmedTx)
+                    val note = if (keyword.isNotBlank()) " (SpendMate đã ghi nhớ quy tắc cho \"$keyword\" -> \"$catName\")" else ""
                     newMessages.add(ChatMessage.Text(text = "Đã xác nhận và lưu giao dịch vào hệ thống thành công!$note", isAi = true))
                 }
                 state.copy(messages = newMessages)
