@@ -194,7 +194,7 @@ class SpendMateTools(private val repository: SmartSpendRepository) {
                 if (amount <= 0) return ToolResult(JSONObject().put("error", "Thiếu hoặc sai số tiền, hãy hỏi lại người dùng."))
                 val type = if (a.optString("type") == "INCOME") "INCOME" else "EXPENSE"
                 val haystack = (a.optString("original_text") + " " + a.optString("title")).lowercase()
-                val ruleCat = rules.firstOrNull { r -> r.keyword.isNotBlank() && haystack.contains(r.keyword.lowercase()) }
+                val ruleCat = rules.sortedByDescending { it.keyword.length }.firstOrNull { r -> r.keyword.isNotBlank() && haystack.contains(r.keyword.lowercase()) }
                     ?.let { r -> cats.firstOrNull { it.id == r.categoryId && it.type == type } }
                 val cat = ruleCat ?: findCategory(a.optString("category"), cats, type)
                     ?: cats.firstOrNull { it.type == type && it.name.contains("Khác", true) }

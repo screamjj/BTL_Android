@@ -449,15 +449,36 @@ class SpendMateViewModel(
             val confirmedTx = draftCard.transaction.copy(isAiDraft = false)
             repository.insertTransaction(confirmedTx)
 
+            // Tự động học quy tắc phân loại từ từ khóa chính của tên giao dịch
+            val keyword = extractKeyPhrase(confirmedTx.title)
+            if (keyword.isNotBlank()) {
+                val existingRules = repository.allAiRules.first()
+                existingRules.filter { it.keyword.equals(keyword, true) }.forEach { repository.deleteAiRule(it) }
+                repository.insertAiRule(
+                    com.example.smartspend.data.local.entity.AiRuleEntity(
+                        keyword = keyword.lowercase(),
+                        categoryId = confirmedTx.categoryId
+                    )
+                )
+            }
+
             _uiState.update { state ->
                 val newMessages = state.messages.toMutableList()
                 if (index in newMessages.indices) {
                     newMessages[index] = draftCard.copy(status = DraftStatus.CONFIRMED)
-                    newMessages.add(ChatMessage.Text(text = "Đã xác nhận và lưu giao dịch vào hệ thống thành công!", isAi = true))
+                    val note = if (keyword.isNotBlank()) " (SpendMate đã ghi nhớ quy tắc cho \"$keyword\")" else ""
+                    newMessages.add(ChatMessage.Text(text = "Đã xác nhận và lưu giao dịch vào hệ thống thành công!$note", isAi = true))
                 }
                 state.copy(messages = newMessages)
             }
         }
+    }
+
+    private fun extractKeyPhrase(title: String): String {
+        val t = title.trim().lowercase()
+            .replace(Regex("^(thêm|ghi|mua|đổ|trả|ăn|uống|nạp|bán)\\s+", RegexOption.IGNORE_CASE), "")
+            .trim()
+        return t.ifBlank { title.trim().lowercase() }
     }
 
     fun cancelDraftCard(draftCard: ChatMessage.DraftCard, index: Int) {
