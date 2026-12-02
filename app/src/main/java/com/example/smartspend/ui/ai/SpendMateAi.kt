@@ -1,6 +1,14 @@
 package com.example.smartspend.ui.ai
 
+import android.content.ContentResolver
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import com.example.smartspend.data.local.entity.AiRuleEntity
+import com.example.smartspend.data.local.entity.BudgetEntity
 import com.example.smartspend.data.local.entity.CategoryEntity
+import com.example.smartspend.data.local.entity.SavingsGoalEntity
 import com.example.smartspend.data.local.entity.TransactionEntity
 import com.example.smartspend.data.repository.SmartSpendRepository
 import kotlinx.coroutines.Dispatchers
@@ -8,6 +16,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -28,17 +37,24 @@ class AiTurn(val content: JSONObject, val text: String, val calls: List<Pair<Str
 
 /** Gọi backend proxy. Không chứa API key của Gemini. */
 class SpendMateAiClient {
-    suspend fun chat(contents: JSONArray, today: String): AiTurn = withContext(Dispatchers.IO) {
+    suspend fun chat(
+        contents: JSONArray,
+        today: String,
+        persona: String = "happy",
+        rules: List<String> = emptyList(),
+        categories: List<String> = emptyList()
+    ): AiTurn = withContext(Dispatchers.IO) {
         val conn = (URL("${SpendMateConfig.BASE_URL}/chat").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 10_000
-            readTimeout = 35_000
+            readTimeout = 45_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("X-App-Token", SpendMateConfig.APP_TOKEN)
         }
         try {
             val body = JSONObject().put("contents", contents).put("today", today).put("client_id", "android")
+                .put("persona", persona).put("rules", JSONArray(rules)).put("categories", JSONArray(categories))
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             if (conn.responseCode != 200) {
                 val err = conn.errorStream?.bufferedReader()?.readText().orEmpty()
@@ -97,6 +113,7 @@ class SpendMateTools(private val repository: SmartSpendRepository) {
     private suspend fun run(name: String, a: JSONObject): ToolResult {
         val txs = repository.allTransactions.first().filter { !it.isAiDraft }
         val cats = repository.allCategories.first()
+        val rules = repository.allAiRules.first()
         val start = validDate(a.optString("start_date")) ?: "0000-01-01"
         val end = validDate(a.optString("end_date")) ?: "9999-12-31"
 
@@ -176,7 +193,10 @@ class SpendMateTools(private val repository: SmartSpendRepository) {
                 val amount = a.optDouble("amount", 0.0)
                 if (amount <= 0) return ToolResult(JSONObject().put("error", "Thiếu hoặc sai số tiền, hãy hỏi lại người dùng."))
                 val type = if (a.optString("type") == "INCOME") "INCOME" else "EXPENSE"
-                val cat = findCategory(a.optString("category"), cats, type)
+                val haystack = (a.optString("original_text") + " " + a.optString("title")).lowercase()
+                val ruleCat = rules.firstOrNull { r -> r.keyword.isNotBlank() && haystack.contains(r.keyword.lowercase()) }
+                    ?.let { r -> cats.firstOrNull { it.id == r.categoryId && it.type == type } }
+                val cat = ruleCat ?: findCategory(a.optString("category"), cats, type)
                     ?: cats.firstOrNull { it.type == type && it.name.contains("Khác", true) }
                     ?: cats.firstOrNull { it.type == type }
                     ?: return ToolResult(JSONObject().put("error", "Chưa có danh mục nào cho loại giao dịch này."))
@@ -218,7 +238,77 @@ class SpendMateTools(private val repository: SmartSpendRepository) {
                 repository.deleteTransaction(tx)
                 ToolResult(JSONObject().put("status", "deleted").put("transaction", txJson(tx, cats)))
             }
+            "save_category_rule" -> {
+                val kw = a.optString("keyword").trim().lowercase()
+                if (kw.isBlank()) return ToolResult(JSONObject().put("error", "Thiếu từ khóa."))
+                val cat = findCategory(a.optString("category"), cats, "EXPENSE")
+                    ?: findCategory(a.optString("category"), cats)
+                    ?: return ToolResult(JSONObject().put("error", "Không có danh mục \"${a.optString("category")}\"."))
+                rules.filter { it.keyword.equals(kw, true) }.forEach { repository.deleteAiRule(it) }
+                repository.insertAiRule(AiRuleEntity(keyword = kw, categoryId = cat.id))
+                ToolResult(JSONObject().put("status", "rule_saved").put("keyword", kw).put("category", cat.name))
+            }
+            "delete_category_rule" -> {
+                val kw = a.optString("keyword").trim().lowercase()
+                val hit = rules.filter { it.keyword.equals(kw, true) }
+                if (hit.isEmpty()) return ToolResult(JSONObject().put("error", "Không có quy tắc với từ khóa \"$kw\"."))
+                hit.forEach { repository.deleteAiRule(it) }
+                ToolResult(JSONObject().put("status", "rule_deleted").put("keyword", kw))
+            }
+            "set_budget" -> {
+                val cat = findCategory(a.optString("category"), cats, "EXPENSE")
+                    ?: return ToolResult(JSONObject().put("error", "Không có danh mục \"${a.optString("category")}\"."))
+                val limit = a.optDouble("monthly_limit", 0.0)
+                if (limit <= 0) return ToolResult(JSONObject().put("error", "Hạn mức không hợp lệ, hãy hỏi lại người dùng."))
+                val info = JSONObject().put("category", cat.name).put("monthly_limit", limit.toLong()).put("month", currentMonth())
+                if (!a.optBoolean("confirmed", false)) return ToolResult(JSONObject().put("status", "needs_confirmation").put("budget", info))
+                repository.insertBudget(BudgetEntity(categoryId = cat.id, monthlyLimit = limit, month = currentMonth()))
+                ToolResult(JSONObject().put("status", "budget_set").put("budget", info))
+            }
+            "create_savings_goal" -> {
+                val title = a.optString("title").trim()
+                val target = a.optDouble("target_amount", 0.0)
+                val date = validDate(a.optString("target_date"))
+                if (title.isBlank() || target <= 0 || date == null)
+                    return ToolResult(JSONObject().put("error", "Thiếu tên, số tiền hoặc ngày mục tiêu, hãy hỏi lại người dùng."))
+                val info = JSONObject().put("title", title).put("target", target.toLong()).put("target_date", date)
+                if (!a.optBoolean("confirmed", false)) return ToolResult(JSONObject().put("status", "needs_confirmation").put("goal", info))
+                repository.insertSavingsGoal(SavingsGoalEntity(title = title, targetAmount = target, targetDate = date))
+                ToolResult(JSONObject().put("status", "goal_created").put("goal", info))
+            }
+            "add_to_savings_goal" -> {
+                val key = a.optString("title").trim().lowercase()
+                val goal = repository.allSavingsGoals.first().firstOrNull {
+                    key.isNotBlank() && (it.title.lowercase().contains(key) || key.contains(it.title.lowercase()))
+                } ?: return ToolResult(JSONObject().put("error", "Không tìm thấy mục tiêu tiết kiệm \"$key\"."))
+                val amount = a.optDouble("amount", 0.0)
+                if (amount <= 0) return ToolResult(JSONObject().put("error", "Số tiền không hợp lệ."))
+                val info = JSONObject().put("title", goal.title).put("add", amount.toLong())
+                    .put("current_after", (goal.currentAmount + amount).toLong()).put("target", goal.targetAmount.toLong())
+                if (!a.optBoolean("confirmed", false)) return ToolResult(JSONObject().put("status", "needs_confirmation").put("goal", info))
+                repository.updateSavingsGoal(goal.copy(currentAmount = goal.currentAmount + amount))
+                ToolResult(JSONObject().put("status", "goal_updated").put("goal", info))
+            }
             else -> ToolResult(JSONObject().put("error", "Hàm không tồn tại: $name"))
         }
     }
+}
+
+/** Thu nhỏ ảnh (cạnh dài tối đa [maxSide] px) rồi mã hóa JPEG base64 để gửi cho Gemini. */
+fun encodeReceiptImage(resolver: ContentResolver, uri: Uri, maxSide: Int = 1280): String? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxSide * 2) sample *= 2
+    val bmp = resolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+    } ?: return null
+    val scale = maxSide.toFloat() / maxOf(bmp.width, bmp.height)
+    val out = if (scale < 1f)
+        Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true)
+    else bmp
+    val bos = ByteArrayOutputStream()
+    out.compress(Bitmap.CompressFormat.JPEG, 80, bos)
+    return Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
 }

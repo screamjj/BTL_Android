@@ -1,10 +1,18 @@
 package com.example.smartspend.ui.ai
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -13,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
@@ -26,12 +35,40 @@ fun SpendMateScreen(
     val uiState by viewModel.uiState.collectAsState()
     var inputText by remember { mutableStateOf("") }
     val currencyFormat = remember { NumberFormat.getInstance(Locale.forLanguageTag("vi-VN")) }
+    val context = LocalContext.current
+    var personaMenu by remember { mutableStateOf(false) }
+
+    val listState = rememberLazyListState()
+
+    // Tự động lướt xuống tin nhắn mới nhất khi có tin nhắn mới hoặc khi AI đang phản hồi
+    LaunchedEffect(uiState.messages.size, uiState.isTyping) {
+        if (uiState.messages.isNotEmpty()) {
+            val targetIndex = if (uiState.isTyping) uiState.messages.size else (uiState.messages.size - 1).coerceAtLeast(0)
+            listState.animateScrollToItem(targetIndex)
+        }
+    }
+
+    // Chọn ảnh hóa đơn từ thư viện -> AI đọc và soạn bản nháp giao dịch
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            viewModel.sendReceipt(context.contentResolver, uri, inputText)
+            inputText = ""
+        }
+    }
+    // Nhập bằng giọng nói: đưa chữ nhận dạng được vào ô nhập để người dùng chỉnh rồi gửi
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) inputText = if (inputText.isBlank()) spoken else "$inputText $spoken"
+        }
+    }
 
     val quickPrompts = listOf(
         "Tháng này tôi chi bao nhiêu?",
         "Ăn uống còn bao nhiêu ngân sách?",
-        "Thêm 50k tiền ăn trưa",
-        "Đổ xăng xe máy 70k"
+        "Hôm nay ăn phở 45k, cà phê 30k",
+        "Khi đi ăn với bạn bè thì tính là Giải trí",
+        "Đặt ngân sách ăn uống 2 triệu/tháng"
     )
 
     Scaffold(
@@ -51,6 +88,21 @@ fun SpendMateScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+                },
+                actions = {
+                    Box {
+                        TextButton(onClick = { personaMenu = true }) {
+                            Text("${uiState.persona.emoji} ${uiState.persona.label}")
+                        }
+                        DropdownMenu(expanded = personaMenu, onDismissRequest = { personaMenu = false }) {
+                            Persona.values().forEach { p ->
+                                DropdownMenuItem(
+                                    text = { Text("${p.emoji} ${p.label}") },
+                                    onClick = { viewModel.setPersona(p); personaMenu = false }
+                                )
+                            }
                         }
                     }
                 },
@@ -94,10 +146,26 @@ fun SpendMateScreen(
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        IconButton(onClick = { imagePicker.launch("image/*") }) {
+                            Icon(imageVector = Icons.Rounded.Image, contentDescription = "Gửi ảnh hóa đơn")
+                        }
+                        IconButton(onClick = {
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Nói giao dịch của bạn...")
+                            }
+                            try { voiceLauncher.launch(intent) }
+                            catch (_: ActivityNotFoundException) {
+                                Toast.makeText(context, "Thiết bị chưa hỗ trợ nhập giọng nói", Toast.LENGTH_SHORT).show()
+                            }
+                        }) {
+                            Icon(imageVector = Icons.Rounded.Mic, contentDescription = "Nhập bằng giọng nói")
+                        }
                         OutlinedTextField(
                             value = inputText,
                             onValueChange = { inputText = it },
-                            placeholder = { Text("Hỏi SpendMate hoặc nhập giao dịch...") },
+                            placeholder = { Text("Nhập giao dịch hoặc hỏi SpendMate...") },
                             shape = RoundedCornerShape(24.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -122,6 +190,7 @@ fun SpendMateScreen(
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)

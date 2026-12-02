@@ -1,12 +1,16 @@
 package com.example.smartspend.ui.ai
 
+import android.content.ContentResolver
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.smartspend.data.local.entity.CategoryEntity
 import com.example.smartspend.data.local.entity.TransactionEntity
 import com.example.smartspend.data.repository.SmartSpendRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
@@ -27,9 +31,16 @@ enum class DraftStatus {
     PENDING, CONFIRMED, CANCELLED
 }
 
+enum class Persona(val key: String, val label: String, val emoji: String, val intro: String) {
+    HAPPY("happy", "Vui vẻ", "😊", "Yeah! Mình sẽ vui vẻ đồng hành cùng bạn nhé. Chi tiêu gì cứ nói mình nghe!"),
+    SAD("sad", "Buồn bã", "😢", "Ừm... mình sẽ buồn một chút mỗi khi ví bạn vơi đi. Nhưng mình vẫn ở đây giúp bạn."),
+    ANGRY("angry", "Đanh đá", "😤", "Được rồi, từ giờ chi tiêu bừa bãi là mình mắng đó nha. Đừng trách mình khó tính!")
+}
+
 data class SpendMateState(
     val messages: List<ChatMessage> = emptyList(),
-    val isTyping: Boolean = false
+    val isTyping: Boolean = false,
+    val persona: Persona = Persona.HAPPY
 )
 
 private fun getCurrentTime(): String {
@@ -48,7 +59,7 @@ class SpendMateViewModel(
             it.copy(
                 messages = listOf(
                     ChatMessage.Text(
-                        text = "Xin chào! Tôi là SpendMate, trợ lý tài chính AI của bạn. Bạn muốn tôi giúp tra cứu chi tiêu, xem ngân sách hay thêm giao dịch bằng ngôn ngữ tự nhiên không?",
+                        text = "Xin chào! Tôi là SpendMate, trợ lý tài chính AI của bạn. Bạn muốn tra cứu chi tiêu, xem/đặt ngân sách, tạo mục tiêu tiết kiệm, hoặc gửi ảnh hóa đơn/nói giọng nói để ghi giao dịch không?",
                         isAi = true
                     )
                 )
@@ -63,54 +74,97 @@ class SpendMateViewModel(
     private fun userContent(text: String) = JSONObject().put("role", "user")
         .put("parts", JSONArray().put(JSONObject().put("text", text)))
 
-    fun sendMessage(text: String) {
-        if (text.isBlank() || _uiState.value.isTyping) return
+    fun setPersona(p: Persona) {
+        if (p == _uiState.value.persona) return
+        _uiState.update {
+            it.copy(persona = p, messages = it.messages + ChatMessage.Text("${p.emoji} ${p.intro}", isAi = true))
+        }
+    }
 
-        val userMsg = ChatMessage.Text(text = text, isAi = false)
-        _uiState.update { it.copy(messages = it.messages + userMsg, isTyping = true) }
+    /** Nhận ảnh hóa đơn từ thư viện, nén rồi gửi cho AI đọc. [caption] là chú thích người dùng gõ kèm (có thể trống). */
+    fun sendReceipt(resolver: ContentResolver, uri: Uri, caption: String = "") {
+        if (_uiState.value.isTyping) return
+        viewModelScope.launch {
+            val b64 = withContext(Dispatchers.Default) { runCatching { encodeReceiptImage(resolver, uri) }.getOrNull() }
+            if (b64 == null) {
+                _uiState.update { it.copy(messages = it.messages + ChatMessage.Text("Mình không đọc được ảnh này, bạn thử ảnh khác nhé.", isAi = true)) }
+                return@launch
+            }
+            sendMessage(caption, b64)
+        }
+    }
+
+    fun sendMessage(text: String, imageBase64: String? = null) {
+        if ((text.isBlank() && imageBase64 == null) || _uiState.value.isTyping) return
+
+        val shown = if (imageBase64 != null) "📷 Ảnh hóa đơn" + if (text.isNotBlank()) "\n${text.trim()}" else "" else text
+        _uiState.update { it.copy(messages = it.messages + ChatMessage.Text(text = shown, isAi = false), isTyping = true) }
 
         viewModelScope.launch {
+            val query = text.trim().ifBlank { "Đọc hóa đơn trong ảnh và ghi lại giao dịch giúp mình." }
             val replies = try {
-                askAi(text.trim())
+                askAi(query, imageBase64)
             } catch (e: Exception) {
-                // AI/backend lỗi: quay về xử lý theo quy tắc để chatbot vẫn dùng được
-                val fallback = try { processAiResponse(text.trim()) }
-                catch (_: Exception) { ChatMessage.Text("Xin lỗi, mình gặp lỗi khi xử lý yêu cầu này. Bạn thử lại giúp mình nhé.", isAi = true) }
-                val note = ChatMessage.Text("(Trợ lý AI đang không khả dụng, mình trả lời ở chế độ cơ bản.)", isAi = true)
-                listOf(note, fallback)
+                if (imageBase64 != null) {
+                    listOf(ChatMessage.Text("Mình chưa đọc được hóa đơn lúc này (AI đang không khả dụng). Bạn thử lại sau hoặc nhập tay giúp mình nhé.", isAi = true))
+                } else {
+                    // AI/backend lỗi: quay về xử lý theo quy tắc để chatbot vẫn dùng được
+                    val fallback = try { processAiResponse(query) }
+                    catch (_: Exception) { ChatMessage.Text("Xin lỗi, mình gặp lỗi khi xử lý yêu cầu này. Bạn thử lại giúp mình nhé.", isAi = true) }
+                    val note = ChatMessage.Text("(Trợ lý AI đang không khả dụng, mình trả lời ở chế độ cơ bản.)", isAi = true)
+                    listOf(note, fallback)
+                }
             }
             _uiState.update { it.copy(messages = it.messages + replies, isTyping = false) }
         }
     }
 
     /** Vòng lặp tool calling: Gemini yêu cầu hàm -> app chạy trên Room -> gửi kết quả lại. */
-    private suspend fun askAi(query: String): List<ChatMessage> {
+    private suspend fun askAi(query: String, imageBase64: String? = null): List<ChatMessage> {
         val snapshot = history.length()
         val todayStr = dayFmt.format(Date())
-        history.put(userContent(query))
+        val userC = userContent(query)
+        if (imageBase64 != null) {
+            // text đứng trước để các bước cắt lịch sử (app + server) vẫn nhận ra đây là tin nhắn text của user
+            userC.getJSONArray("parts").put(JSONObject().put("inlineData",
+                JSONObject().put("mimeType", "image/jpeg").put("data", imageBase64)))
+        }
+        history.put(userC)
         try {
-            var draft: ChatMessage.DraftCard? = null
+            val persona = _uiState.value.persona.key
+            val catList = repository.allCategories.first()
+            val catNames = catList.map { it.name }
+            val ruleLines = repository.allAiRules.first().map { r ->
+                "\"${r.keyword}\" -> ${catList.firstOrNull { it.id == r.categoryId }?.name ?: "?"}"
+            }
+            val drafts = mutableListOf<ChatMessage.DraftCard>()
             var finalText = ""
             for (round in 0 until SpendMateConfig.MAX_TOOL_ROUNDS) {
-                val turn = aiClient.chat(history, todayStr)
+                val turn = aiClient.chat(history, todayStr, persona, ruleLines, catNames)
                 history.put(turn.content)
                 if (turn.calls.isEmpty()) { finalText = turn.text; break }
 
                 val responses = JSONArray()
                 for ((name, args) in turn.calls) {
                     val r = tools.execute(name, args)
-                    if (r.draft != null) draft = r.draft
+                    r.draft?.let { drafts += it }
                     responses.put(JSONObject().put("functionResponse",
                         JSONObject().put("name", name).put("response", JSONObject().put("result", r.json))))
                 }
                 history.put(JSONObject().put("role", "user").put("parts", responses))
             }
             if (finalText.isBlank()) {
-                finalText = if (draft != null) "Mình đã soạn bản nháp giao dịch, bạn kiểm tra và xác nhận nhé."
+                finalText = if (drafts.isNotEmpty()) "Mình đã soạn bản nháp giao dịch, bạn kiểm tra và xác nhận nhé."
                 else "Mình chưa trả lời được câu này, bạn thử diễn đạt lại giúp mình nhé."
             }
+            if (imageBase64 != null) {
+                // bỏ dữ liệu ảnh khỏi ngữ cảnh để các lượt sau không phải gửi lại ảnh
+                val parts = userC.getJSONArray("parts")
+                for (i in parts.length() - 1 downTo 0) if (parts.getJSONObject(i).has("inlineData")) parts.remove(i)
+                parts.getJSONObject(0).put("text", "[Đã gửi ảnh hóa đơn] " + query)
+            }
             trimHistory()
-            return listOfNotNull(ChatMessage.Text(finalText.trim(), isAi = true), draft)
+            return listOf<ChatMessage>(ChatMessage.Text(finalText.trim(), isAi = true)) + drafts
         } catch (e: Exception) {
             // bỏ phần dở dang để ngữ cảnh không bị lệch cặp functionCall/functionResponse
             while (history.length() > snapshot) history.remove(history.length() - 1)
