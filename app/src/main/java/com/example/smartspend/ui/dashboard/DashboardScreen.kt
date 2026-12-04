@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.smartspend.data.local.entity.TransactionEntity
+import com.example.smartspend.ui.ai.AiExpressionAvatar
+import com.example.smartspend.ui.ai.AiMood
 import java.text.NumberFormat
 import java.util.*
 
@@ -331,11 +333,9 @@ fun DashboardScreen(
                                 modifier = Modifier.padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = "SpendMate AI",
-                                    tint = MaterialTheme.colorScheme.tertiary,
-                                    modifier = Modifier.size(20.dp)
+                                AiExpressionAvatar(
+                                    mood = AiMood.HELPFUL,
+                                    size = 32.dp
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(

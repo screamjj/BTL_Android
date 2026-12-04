@@ -32,16 +32,20 @@ fun AiAutoCategorizationScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = "Phân loại tự động",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                        )
-                        Text(
-                            text = "Xác nhận gợi ý để hệ thống ghi nhớ quy tắc",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AiExpressionAvatar(mood = AiMood.HELPFUL, size = 36.dp)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "Phân loại tự động",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                            )
+                            Text(
+                                text = "Xác nhận gợi ý để hệ thống ghi nhớ quy tắc",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 },
                 navigationIcon = {
@@ -220,7 +224,10 @@ fun DraftTransactionItem(
                         .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(imageVector = Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    AiExpressionAvatar(
+                        mood = AiMood.HELPFUL,
+                        size = 26.dp
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "AI Gợi ý: Danh mục -> $categoryName",

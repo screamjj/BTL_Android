@@ -18,10 +18,17 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 sealed interface ChatMessage {
-    data class Text(val text: String, val isAi: Boolean, val timestamp: String = getCurrentTime()) : ChatMessage
+    data class Text(
+        val text: String,
+        val isAi: Boolean,
+        val mood: AiMood = AiMood.HAPPY,
+        val timestamp: String = getCurrentTime()
+    ) : ChatMessage
+
     data class DraftCard(
         val transaction: TransactionEntity,
         val categoryName: String,
+        val mood: AiMood = AiMood.SAVING_SUCCESS,
         val status: DraftStatus = DraftStatus.PENDING,
         val timestamp: String = getCurrentTime()
     ) : ChatMessage
