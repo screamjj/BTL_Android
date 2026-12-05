@@ -89,8 +89,16 @@ class SpendMateViewModel(
 
     fun setPersona(p: Persona) {
         if (p == _uiState.value.persona) return
+        val pMood = when (p) {
+            Persona.ANGRY -> AiMood.ANGRY
+            Persona.SAD -> AiMood.SAD
+            Persona.HAPPY -> AiMood.HAPPY
+        }
         _uiState.update {
-            it.copy(persona = p, messages = it.messages + ChatMessage.Text("${p.emoji} ${p.intro}", isAi = true))
+            it.copy(
+                persona = p,
+                messages = it.messages + ChatMessage.Text("${p.emoji} ${p.intro}", isAi = true, mood = pMood)
+            )
         }
     }
 
@@ -345,7 +353,18 @@ class SpendMateViewModel(
         }
     }
 
-    private fun text(s: String) = ChatMessage.Text(text = s, isAi = true)
+    private fun text(s: String, customMood: AiMood? = null): ChatMessage {
+        val currentPersona = _uiState.value.persona
+        val autoMood = when {
+            customMood != null -> customMood
+            "vượt" in s || "hoang phí" in s || "😤" in s || "cảnh báo" in s -> if (currentPersona == Persona.SAD) AiMood.SAD else AiMood.ANGRY
+            "buồn" in s || "😢" in s -> AiMood.SAD
+            currentPersona == Persona.ANGRY -> AiMood.ANGRY
+            currentPersona == Persona.SAD -> AiMood.SAD
+            else -> AiMood.HELPFUL
+        }
+        return ChatMessage.Text(text = s, isAi = true, mood = autoMood)
+    }
 
     private fun isTransactionCommand(lower: String): Boolean {
         val verbs = listOf("thêm", "ghi", "mua", "đổ", "trả", "ăn", "uống", "grab", "cà phê", "đóng", "nạp", "lương", "thưởng", "nhận", "tiêu", "xem phim")
@@ -395,7 +414,20 @@ class SpendMateViewModel(
         val pct = if (totalLimit > 0) (totalSpent / totalLimit * 100).toInt() else 0
         val detail = budgets.sortedByDescending { (spentByCat[it.categoryId] ?: 0.0) / it.monthlyLimit.coerceAtLeast(1.0) }
             .joinToString("\n") { line(it.categoryId, it.monthlyLimit) }
-        return text("Ngân sách tháng $month: đã dùng ${vnd(totalSpent)}/${vnd(totalLimit)} ($pct%).\n$detail")
+
+        val isOver = totalSpent > totalLimit && totalLimit > 0
+        val alertHeader = if (isOver) {
+            when (_uiState.value.persona) {
+                Persona.ANGRY -> "Trời ơi! 😤 Bạn đã tiêu vượt quá hạn mức ngân sách rồi đó (${vnd(totalSpent)} / ${vnd(totalLimit)})! Tiêu xài hoang phí quá, dừng lại ngay!"
+                Persona.SAD -> "Hงơ... 😢 Ngân sách của bạn đã bị vượt quá rồi (${vnd(totalSpent)} / ${vnd(totalLimit)}). Mình thấy buồn rầu quá..."
+                Persona.HAPPY -> "⚠️ Cảnh báo 😤: Bạn đã tiêu vượt quá ngân sách tháng $month rồi đó (${vnd(totalSpent)} / ${vnd(totalLimit)})!"
+            }
+        } else null
+
+        val fullMsg = if (alertHeader != null) "$alertHeader\n\nChi tiết ngân sách:\n$detail" else "Ngân sách tháng $month: đã dùng ${vnd(totalSpent)}/${vnd(totalLimit)} ($pct%).\n$detail"
+        val mood = if (isOver) (if (_uiState.value.persona == Persona.SAD) AiMood.SAD else AiMood.ANGRY) else null
+
+        return text(fullMsg, mood)
     }
 
     private fun compareReply(transactions: List<TransactionEntity>, vnd: (Double) -> String): ChatMessage {

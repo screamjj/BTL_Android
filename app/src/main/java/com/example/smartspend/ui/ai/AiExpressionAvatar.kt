@@ -31,6 +31,8 @@ enum class AiMood {
     HELPFUL,
     SAVING_SUCCESS,
     ALERT_WARNING,
+    ANGRY,
+    SAD,
     NEUTRAL
 }
 
@@ -57,10 +59,12 @@ fun AiExpressionAvatar(
         AiMood.HELPFUL -> Color(0xFF2196F3)
         AiMood.SAVING_SUCCESS -> Color(0xFF4CAF50)
         AiMood.ALERT_WARNING -> Color(0xFFE53935)
+        AiMood.ANGRY -> Color(0xFFD32F2F)
+        AiMood.SAD -> Color(0xFF5C6BC0)
         AiMood.NEUTRAL -> Color(0xFF0F8278)
     }
 
-    val containerScale = if (mood == AiMood.THINKING) pulseScale else 1.0f
+    val containerScale = if (mood == AiMood.THINKING || mood == AiMood.ANGRY) pulseScale else 1.0f
 
     Box(
         modifier = modifier
@@ -76,7 +80,7 @@ fun AiExpressionAvatar(
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            moodColor.copy(alpha = 0.35f),
+                            moodColor.copy(alpha = 0.38f),
                             moodColor.copy(alpha = 0.05f)
                         )
                     )
@@ -100,18 +104,17 @@ fun AiExpressionAvatar(
                 drawCircle(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            moodColor.copy(alpha = 0.15f),
+                            moodColor.copy(alpha = 0.18f),
                             moodColor.copy(alpha = 0.05f)
                         )
                     )
                 )
 
                 val eyeRadius = w * 0.09f
-                val eyeY = h * 0.40f
+                val eyeY = h * 0.42f
 
                 when (mood) {
                     AiMood.HAPPY -> {
-                        // Happy curved arch eyes ^ ^
                         val leftEyePath = Path().apply {
                             moveTo(w * 0.28f, eyeY + eyeRadius)
                             quadraticTo(w * 0.35f, eyeY - eyeRadius, w * 0.42f, eyeY + eyeRadius)
@@ -123,7 +126,6 @@ fun AiExpressionAvatar(
                         drawPath(leftEyePath, moodColor, style = Stroke(width = w * 0.07f))
                         drawPath(rightEyePath, moodColor, style = Stroke(width = w * 0.07f))
 
-                        // Broad smile
                         val mouthPath = Path().apply {
                             moveTo(w * 0.32f, h * 0.64f)
                             quadraticTo(w * 0.50f, h * 0.82f, w * 0.68f, h * 0.64f)
@@ -131,11 +133,9 @@ fun AiExpressionAvatar(
                         drawPath(mouthPath, moodColor, style = Stroke(width = w * 0.06f))
                     }
                     AiMood.THINKING -> {
-                        // Thinking eyes (one squinting, one larger round eye)
                         drawCircle(color = moodColor, radius = eyeRadius * 0.6f, center = Offset(w * 0.35f, eyeY))
                         drawCircle(color = moodColor, radius = eyeRadius * 1.1f, center = Offset(w * 0.65f, eyeY))
 
-                        // Thinking wavy mouth
                         val mouthPath = Path().apply {
                             moveTo(w * 0.35f, h * 0.68f)
                             quadraticTo(w * 0.50f, h * 0.62f, w * 0.65f, h * 0.72f)
@@ -143,14 +143,12 @@ fun AiExpressionAvatar(
                         drawPath(mouthPath, moodColor, style = Stroke(width = w * 0.06f))
                     }
                     AiMood.HELPFUL -> {
-                        // Friendly round eyes with shine dots
                         drawCircle(color = moodColor, radius = eyeRadius, center = Offset(w * 0.35f, eyeY))
                         drawCircle(color = Color.White, radius = eyeRadius * 0.35f, center = Offset(w * 0.32f, eyeY - eyeRadius * 0.3f))
 
                         drawCircle(color = moodColor, radius = eyeRadius, center = Offset(w * 0.65f, eyeY))
                         drawCircle(color = Color.White, radius = eyeRadius * 0.35f, center = Offset(w * 0.62f, eyeY - eyeRadius * 0.3f))
 
-                        // Smart confident smile
                         val mouthPath = Path().apply {
                             moveTo(w * 0.35f, h * 0.66f)
                             quadraticTo(w * 0.50f, h * 0.78f, w * 0.65f, h * 0.66f)
@@ -158,7 +156,6 @@ fun AiExpressionAvatar(
                         drawPath(mouthPath, moodColor, style = Stroke(width = w * 0.06f))
                     }
                     AiMood.SAVING_SUCCESS -> {
-                        // Star/Sparkle eyes (drawn as cross stars)
                         val drawSparkleEye = { cx: Float, cy: Float ->
                             drawCircle(color = moodColor, radius = eyeRadius * 1.1f, center = Offset(cx, cy))
                             drawCircle(color = Color.White, radius = eyeRadius * 0.4f, center = Offset(cx, cy))
@@ -166,7 +163,6 @@ fun AiExpressionAvatar(
                         drawSparkleEye(w * 0.35f, eyeY)
                         drawSparkleEye(w * 0.65f, eyeY)
 
-                        // Big happy open smile
                         val mouthPath = Path().apply {
                             moveTo(w * 0.30f, h * 0.62f)
                             quadraticTo(w * 0.50f, h * 0.85f, w * 0.70f, h * 0.62f)
@@ -174,19 +170,70 @@ fun AiExpressionAvatar(
                         drawPath(mouthPath, moodColor, style = Stroke(width = w * 0.07f))
                     }
                     AiMood.ALERT_WARNING -> {
-                        // Focused round eyes
                         drawCircle(color = moodColor, radius = eyeRadius * 1.1f, center = Offset(w * 0.35f, eyeY))
                         drawCircle(color = moodColor, radius = eyeRadius * 1.1f, center = Offset(w * 0.65f, eyeY))
 
-                        // O-shaped attentive mouth
                         drawCircle(color = moodColor, radius = eyeRadius * 0.7f, center = Offset(w * 0.50f, h * 0.68f), style = Stroke(width = w * 0.06f))
                     }
-                    AiMood.NEUTRAL -> {
-                        // Standard dot eyes
+                    AiMood.ANGRY -> {
+                        // Slanted angry eyebrows \ /
+                        drawLine(
+                            color = moodColor,
+                            start = Offset(w * 0.22f, eyeY - eyeRadius * 1.2f),
+                            end = Offset(w * 0.42f, eyeY - eyeRadius * 0.3f),
+                            strokeWidth = w * 0.07f
+                        )
+                        drawLine(
+                            color = moodColor,
+                            start = Offset(w * 0.78f, eyeY - eyeRadius * 1.2f),
+                            end = Offset(w * 0.58f, eyeY - eyeRadius * 0.3f),
+                            strokeWidth = w * 0.07f
+                        )
+
+                        // Focused eyes
+                        drawCircle(color = moodColor, radius = eyeRadius * 1.0f, center = Offset(w * 0.35f, eyeY + eyeRadius * 0.2f))
+                        drawCircle(color = moodColor, radius = eyeRadius * 1.0f, center = Offset(w * 0.65f, eyeY + eyeRadius * 0.2f))
+
+                        // Angry frown mouth
+                        val mouthPath = Path().apply {
+                            moveTo(w * 0.32f, h * 0.78f)
+                            quadraticTo(w * 0.50f, h * 0.62f, w * 0.68f, h * 0.78f)
+                        }
+                        drawPath(mouthPath, moodColor, style = Stroke(width = w * 0.07f))
+                    }
+                    AiMood.SAD -> {
+                        // Sad drooping eyebrows / \
+                        drawLine(
+                            color = moodColor,
+                            start = Offset(w * 0.24f, eyeY - eyeRadius * 0.3f),
+                            end = Offset(w * 0.42f, eyeY - eyeRadius * 1.2f),
+                            strokeWidth = w * 0.06f
+                        )
+                        drawLine(
+                            color = moodColor,
+                            start = Offset(w * 0.76f, eyeY - eyeRadius * 0.3f),
+                            end = Offset(w * 0.58f, eyeY - eyeRadius * 1.2f),
+                            strokeWidth = w * 0.06f
+                        )
+
+                        // Teary eyes
                         drawCircle(color = moodColor, radius = eyeRadius, center = Offset(w * 0.35f, eyeY))
                         drawCircle(color = moodColor, radius = eyeRadius, center = Offset(w * 0.65f, eyeY))
 
-                        // Gentle line mouth
+                        // Tear drop
+                        drawCircle(color = Color(0xFF2196F3), radius = eyeRadius * 0.4f, center = Offset(w * 0.35f, eyeY + eyeRadius * 1.6f))
+
+                        // Downturned sad mouth
+                        val mouthPath = Path().apply {
+                            moveTo(w * 0.34f, h * 0.76f)
+                            quadraticTo(w * 0.50f, h * 0.64f, w * 0.66f, h * 0.76f)
+                        }
+                        drawPath(mouthPath, moodColor, style = Stroke(width = w * 0.06f))
+                    }
+                    AiMood.NEUTRAL -> {
+                        drawCircle(color = moodColor, radius = eyeRadius, center = Offset(w * 0.35f, eyeY))
+                        drawCircle(color = moodColor, radius = eyeRadius, center = Offset(w * 0.65f, eyeY))
+
                         drawLine(
                             color = moodColor,
                             start = Offset(w * 0.38f, h * 0.68f),
@@ -205,6 +252,8 @@ fun AiExpressionAvatar(
             AiMood.HELPFUL -> Icons.Rounded.Lightbulb
             AiMood.SAVING_SUCCESS -> Icons.Rounded.CheckCircle
             AiMood.ALERT_WARNING -> Icons.Rounded.Warning
+            AiMood.ANGRY -> Icons.Rounded.PriorityHigh
+            AiMood.SAD -> Icons.Rounded.SentimentVeryDissatisfied
             AiMood.NEUTRAL -> Icons.Rounded.SmartToy
         }
 
