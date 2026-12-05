@@ -116,27 +116,30 @@ class SpendMateViewModel(
     }
 
     fun sendMessage(text: String, imageBase64: String? = null) {
-        if ((text.isBlank() && imageBase64 == null) || _uiState.value.isTyping) return
+        if (text.isBlank() && imageBase64 == null) return
 
         val shown = if (imageBase64 != null) "📷 Ảnh hóa đơn" + if (text.isNotBlank()) "\n${text.trim()}" else "" else text
         _uiState.update { it.copy(messages = it.messages + ChatMessage.Text(text = shown, isAi = false), isTyping = true) }
 
         viewModelScope.launch {
-            val query = text.trim().ifBlank { "Đọc hóa đơn trong ảnh và ghi lại giao dịch giúp mình." }
-            val replies = try {
-                askAi(query, imageBase64)
-            } catch (e: Exception) {
-                if (imageBase64 != null) {
-                    listOf(ChatMessage.Text("Mình chưa đọc được hóa đơn lúc này (AI đang không khả dụng). Bạn thử lại sau hoặc nhập tay giúp mình nhé.", isAi = true))
-                } else {
-                    // AI/backend lỗi: quay về xử lý theo quy tắc để chatbot vẫn dùng được
-                    val fallback = try { processAiResponse(query) }
-                    catch (_: Exception) { ChatMessage.Text("Xin lỗi, mình gặp lỗi khi xử lý yêu cầu này. Bạn thử lại giúp mình nhé.", isAi = true) }
-                    val note = ChatMessage.Text("(Trợ lý AI đang không khả dụng, mình trả lời ở chế độ cơ bản.)", isAi = true)
-                    listOf(note, fallback)
+            try {
+                val query = text.trim().ifBlank { "Đọc hóa đơn trong ảnh và ghi lại giao dịch giúp mình." }
+                val replies = try {
+                    askAi(query, imageBase64)
+                } catch (e: Exception) {
+                    if (imageBase64 != null) {
+                        listOf(ChatMessage.Text("Mình chưa đọc được hóa đơn lúc này (AI đang không khả dụng). Bạn thử lại sau hoặc nhập tay giúp mình nhé.", isAi = true))
+                    } else {
+                        val fallback = try { processAiResponse(query) }
+                        catch (_: Exception) { ChatMessage.Text("Xin lỗi, mình gặp lỗi khi xử lý yêu cầu này. Bạn thử lại giúp mình nhé.", isAi = true) }
+                        val note = ChatMessage.Text("(Trợ lý AI đang không khả dụng, mình trả lời ở chế độ cơ bản.)", isAi = true)
+                        listOf(note, fallback)
+                    }
                 }
+                _uiState.update { it.copy(messages = it.messages + replies) }
+            } finally {
+                _uiState.update { it.copy(isTyping = false) }
             }
-            _uiState.update { it.copy(messages = it.messages + replies, isTyping = false) }
         }
     }
 
