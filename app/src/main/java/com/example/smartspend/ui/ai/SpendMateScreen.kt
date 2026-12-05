@@ -23,7 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -168,6 +172,9 @@ fun SpendMateScreen(
                         }) {
                             Icon(imageVector = Icons.Rounded.Mic, contentDescription = "Nhập bằng giọng nói")
                         }
+                        val keyboardController = LocalSoftwareKeyboardController.current
+                        val clipboardManager = LocalClipboardManager.current
+
                         OutlinedTextField(
                             value = inputText,
                             onValueChange = { inputText = it },
@@ -184,7 +191,21 @@ fun SpendMateScreen(
                             ),
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(end = 8.dp),
+                                .padding(end = 8.dp)
+                                .onFocusChanged { focusState ->
+                                    if (focusState.isFocused) {
+                                        keyboardController?.show()
+                                    }
+                                }
+                                .onPreviewKeyEvent { keyEvent ->
+                                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.isCtrlPressed && keyEvent.key == Key.V) {
+                                        val pasted = clipboardManager.getText()?.text
+                                        if (!pasted.isNullOrBlank()) {
+                                            inputText += pasted
+                                            true
+                                        } else false
+                                    } else false
+                                },
                             maxLines = 2
                         )
                         IconButton(

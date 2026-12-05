@@ -370,13 +370,29 @@ class SpendMateViewModel(
     }
 
     private fun isTransactionCommand(lower: String): Boolean {
-        val verbs = listOf("thêm", "ghi", "mua", "đổ", "trả", "ăn", "uống", "grab", "cà phê", "đóng", "nạp", "lương", "thưởng", "nhận", "tiêu", "xem phim")
+        val verbs = listOf("thêm", "them", "ghi", "mua", "đổ", "do", "trả", "tra", "ăn", "an", "uống", "uong", "grab", "cà phê", "ca phe", "đóng", "dong", "nạp", "nap", "lương", "luong", "thưởng", "thuong", "nhận", "nhan", "tiêu", "tieu", "chi", "xem phim")
         return verbs.any { it in lower }
     }
 
     private fun cleanTitle(query: String): String {
-        val t = query.replace(Regex("^(thêm|ghi|ghi lại)\\s+", RegexOption.IGNORE_CASE), "").trim()
-        return t.replaceFirstChar { it.uppercase() }
+        var t = query.lowercase()
+
+        val fillers = listOf(
+            "tôi đã tiêu", "tôi đã chi", "tôi đã mua", "tôi đã trả",
+            "tôi tiêu", "tôi chi", "tôi mua", "tôi trả", "tôi nhận được", "tôi nhận", "tôi vừa đi", "tôi vừa",
+            "vừa đi", "vừa mua", "vừa chi", "vừa tiêu", "vừa nhận", "vừa mới",
+            "đã tiêu", "đã chi", "đã mua", "đã trả", "đã nhận",
+            "thêm giao dịch", "thêm khoản", "thêm", "ghi lại", "ghi", "nhập", "hết", "cho", "mất", "tốn", "khoảng"
+        )
+        for (f in fillers) {
+            t = t.replace(f, "")
+        }
+
+        t = t.replace(Regex("\\d+(?:[.,]\\d+)*\\s*(k|nghìn|ngàn|tr|triệu|củ|đ|đồng|vnd)?", RegexOption.IGNORE_CASE), "")
+        t = t.replace(Regex("[^\\p{L}\\s]"), "").trim()
+
+        if (t.isBlank()) return "Giao dịch"
+        return t.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
     }
 
     private suspend fun budgetReply(
