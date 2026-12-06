@@ -4,9 +4,11 @@ package com.example.smartspend.data.local.entity
 
 data class UserEntity(
     val id: Long = 0,
-    val email: String,
-    val password: String,
-    val name: String
+    val email: String ="",
+    val password: String ="",
+    val name: String,
+    val phoneNumber: String = "",
+    val authProvider: String = "EMAIL"
 )
 
 data class CategoryEntity(
