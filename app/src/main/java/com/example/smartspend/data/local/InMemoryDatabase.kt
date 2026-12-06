@@ -28,14 +28,30 @@ object InMemoryDatabase {
     private val rules = MutableStateFlow<List<AiRuleEntity>>(emptyList())
 
     private val userDao = object : UserDao {
-        override suspend fun getUserByEmail(email: String) = users.value.firstOrNull { it.email.equals(email, true) }
-        override fun getUserById(id: Long): Flow<UserEntity?> = users.map { l -> l.firstOrNull { it.id == id } }
+        override suspend fun getUserByEmail(email: String): UserEntity? {
+            if (email.isBlank()) return null
+            return users.value.firstOrNull { it.email.equals(email.trim(), ignoreCase = true) }
+        }
+
+        override suspend fun getUserByPhone(phoneNumber: String): UserEntity? {
+            val normalized = normalizePhone(phoneNumber)
+            if (normalized.isBlank()) return null
+            return users.value.firstOrNull { normalizePhone(it.phoneNumber) == normalized }
+        }
+
+        override fun getUserById(id: Long): Flow<UserEntity?> =
+            users.map { l -> l.firstOrNull { it.id == id } }
+
         override suspend fun insertUser(user: UserEntity): Long {
             val u = if (user.id == 0L) user.copy(id = nextId()) else user
-            users.update { it + u }; return u.id
+            users.update { it + u }
+            return u.id
         }
     }
-
+    private fun normalizePhone(raw: String): String {
+        val digits = raw.replace(Regex("[^0-9]"), "")
+        return if (digits.startsWith("84") && digits.length >= 11) "0" + digits.substring(2) else digits
+    }
     private val categoryDao = object : CategoryDao {
         override fun getAllCategories(): Flow<List<CategoryEntity>> = categories
         override fun getCategoriesByType(type: String) = categories.map { l -> l.filter { it.type == type } }

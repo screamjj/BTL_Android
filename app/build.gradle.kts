@@ -5,9 +5,15 @@ plugins {
 }
 
 android {
+
     namespace = "com.example.smartspend"
     compileSdk = 34
 
+    packaging {
+        resources {
+            excludes += listOf("META-INF/NOTICE.md", "META-INF/LICENSE.md")
+        }
+    }
     defaultConfig {
         applicationId = "com.example.smartspend"
         minSdk = 26
@@ -35,15 +41,23 @@ android {
 
 tasks.register<Exec>("startBackendServer") {
     val backendDir = file("${project.rootDir}/spendmate_backend").absolutePath
-    commandLine(
-        "cmd", "/c",
-        "powershell -Command \"if (-not (Get-NetTCPConnection -LocalPort 8000 -ErrorAction SilentlyContinue)) { Start-Process python -ArgumentList '-m uvicorn main:app --host 0.0.0.0 --port 8000' -WorkingDirectory '$backendDir' -WindowStyle Hidden }\""
-    )
+    val isWindows = System.getProperty("os.name").lowercase().contains("win")
+    if (isWindows) {
+        commandLine(
+            "cmd", "/c",
+            "powershell -Command \"if (-not (Get-NetTCPConnection -LocalPort 8000 -ErrorAction SilentlyContinue)) { Start-Process python -ArgumentList '-m uvicorn main:app --host 0.0.0.0 --port 8000' -WorkingDirectory '$backendDir' -WindowStyle Hidden }\""
+        )
+    } else {
+        commandLine(
+            "sh", "-c",
+            "lsof -i :8000 >/dev/null 2>&1 || (cd '$backendDir' && nohup python3 -m uvicorn main:app --host 0.0.0.0 --port 8000 >/dev/null 2>&1 &)"
+        )
+    }
 }
-
-project.afterEvaluate {
-    tasks.findByName("preBuild")?.dependsOn("startBackendServer")
-}
+//
+//project.afterEvaluate {
+//    tasks.findByName("preBuild")?.dependsOn("startBackendServer")
+//}
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))
@@ -57,4 +71,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation("com.sun.mail:android-mail:1.6.7")
+    implementation("com.sun.mail:android-activation:1.6.7")
 }
