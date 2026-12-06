@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -107,7 +108,7 @@ fun SpendMateScreen(
                             Text("${uiState.persona.emoji} ${uiState.persona.label}")
                         }
                         DropdownMenu(expanded = personaMenu, onDismissRequest = { personaMenu = false }) {
-                            Persona.values().forEach { p ->
+                            Persona.entries.forEach { p ->
                                 DropdownMenuItem(
                                     text = { Text("${p.emoji} ${p.label}") },
                                     onClick = { viewModel.setPersona(p); personaMenu = false }
@@ -217,7 +218,7 @@ fun SpendMateScreen(
                             },
                             colors = IconButtonDefaults.iconButtonColors(containerColor = MaterialTheme.colorScheme.primary)
                         ) {
-                            Icon(imageVector = Icons.Rounded.Send, contentDescription = "Gửi", tint = MaterialTheme.colorScheme.onPrimary)
+                            Icon(imageVector = Icons.AutoMirrored.Rounded.Send, contentDescription = "Gửi", tint = MaterialTheme.colorScheme.onPrimary)
                         }
                     }
                 }
