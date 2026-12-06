@@ -126,7 +126,7 @@ class SpendMateViewModel(
                 val query = text.trim().ifBlank { "Đọc hóa đơn trong ảnh và ghi lại giao dịch giúp mình." }
                 val replies = try {
                     askAi(query, imageBase64)
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     if (imageBase64 != null) {
                         listOf(ChatMessage.Text("Mình chưa đọc được hóa đơn lúc này (AI đang không khả dụng). Bạn thử lại sau hoặc nhập tay giúp mình nhé.", isAi = true))
                     } else {
@@ -163,10 +163,10 @@ class SpendMateViewModel(
             }
             val drafts = mutableListOf<ChatMessage.DraftCard>()
             var finalText = ""
-            for (round in 0 until SpendMateConfig.MAX_TOOL_ROUNDS) {
+            repeat(SpendMateConfig.MAX_TOOL_ROUNDS) {
                 val turn = aiClient.chat(history, todayStr, persona, ruleLines, catNames)
                 history.put(turn.content)
-                if (turn.calls.isEmpty()) { finalText = turn.text; break }
+                if (turn.calls.isEmpty()) { finalText = turn.text; return@repeat }
 
                 val responses = JSONArray()
                 for ((name, args) in turn.calls) {
@@ -185,7 +185,7 @@ class SpendMateViewModel(
                 // bỏ dữ liệu ảnh khỏi ngữ cảnh để các lượt sau không phải gửi lại ảnh
                 val parts = userC.getJSONArray("parts")
                 for (i in parts.length() - 1 downTo 0) if (parts.getJSONObject(i).has("inlineData")) parts.remove(i)
-                parts.getJSONObject(0).put("text", "[Đã gửi ảnh hóa đơn] " + query)
+                parts.getJSONObject(0).put("text", "[Đã gửi ảnh hóa đơn] $query")
             }
             trimHistory()
             return listOf<ChatMessage>(ChatMessage.Text(finalText.trim(), isAi = true)) + drafts
@@ -284,7 +284,7 @@ class SpendMateViewModel(
 
         return when {
             // Ngân sách
-            "ngân sách" in lower || "hạn mức" in lower -> budgetReply(lower, range, transactions, categories, mentionedCategory, ::vnd)
+            "ngân sách" in lower || "hạn mức" in lower -> budgetReply(transactions, categories, mentionedCategory, ::vnd)
 
             // So sánh với kỳ trước
             "so với" in lower || "so sánh" in lower -> compareReply(transactions, ::vnd)
@@ -396,8 +396,6 @@ class SpendMateViewModel(
     }
 
     private suspend fun budgetReply(
-        lower: String,
-        range: DateRange,
         transactions: List<TransactionEntity>,
         categories: List<CategoryEntity>,
         mentioned: CategoryEntity?,
