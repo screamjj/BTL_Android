@@ -528,12 +528,58 @@ class SpendMateViewModel(
                 )
             }
 
+            // Kiểm tra tổng chi tiêu danh mục & tháng sau khi lưu giao dịch này có vượt quá ngân sách không
+            val month = monthFmt.format(Calendar.getInstance().time)
+            val allTxs = try { repository.allTransactions.first().filter { !it.isAiDraft } } catch (_: Exception) { emptyList() }
+            val budgets = try { repository.getBudgetsByMonth(month).first() } catch (_: Exception) { emptyList() }
+
+            val catBudget = budgets.firstOrNull { it.categoryId == catId }
+            val catLimit = catBudget?.monthlyLimit ?: 0.0
+            val catSpent = allTxs.filter { it.type == "EXPENSE" && it.categoryId == catId && it.date.startsWith(month) }.sumOf { it.amount }
+
+            val totalLimit = budgets.sumOf { it.monthlyLimit }
+            val totalSpent = allTxs.filter { it.type == "EXPENSE" && it.date.startsWith(month) }.sumOf { it.amount }
+
+            val isCatOver = catLimit > 0 && catSpent > catLimit
+            val isTotalOver = totalLimit > 0 && totalSpent > totalLimit
+            val isOver = isCatOver || isTotalOver
+
+            val money = NumberFormat.getInstance(Locale.forLanguageTag("vi-VN"))
+            fun vnd(v: Double) = "${money.format(v.toLong())} đ"
+
+            val persona = _uiState.value.persona
+            val overMood = if (persona == Persona.SAD) AiMood.SAD else AiMood.ANGRY
+
+            val confirmMsgText = if (isOver) {
+                val reason = if (isCatOver) "danh mục \"$catName\" (${vnd(catSpent)} / ${vnd(catLimit)})" else "tháng $month (${vnd(totalSpent)} / ${vnd(totalLimit)})"
+                when (persona) {
+                    Persona.ANGRY -> "Trời ơi! 😤 Đã lưu giao dịch \"${confirmedTx.title}\", nhưng khoản chi này làm bạn VƯỢT QUÁ HẠN MỨC NGÂN SÁCH $reason rồi đó! Tiêu xài hoang phí quá, dừng lại ngay!"
+                    Persona.SAD -> "⚠️ Đã lưu giao dịch \"${confirmedTx.title}\". Ôi không... 😢 Chi tiêu $reason đã bị vượt quá hạn mức rồi. Mình thấy buồn rầu quá..."
+                    Persona.HAPPY -> "⚠️ Đã lưu giao dịch \"${confirmedTx.title}\"! Tuy nhiên, CẢNH BÁO 😤: Chi tiêu $reason đã VƯỢT QUÁ HẠN MỨC NGÂN SÁCH! Hãy thắt chặt chi tiêu ngay!"
+                }
+            } else {
+                val note = if (keyword.isNotBlank()) " (SpendMate đã ghi nhớ quy tắc cho \"$keyword\" -> \"$catName\")" else ""
+                "Đã xác nhận và lưu giao dịch vào hệ thống thành công!$note"
+            }
+
+            val confirmMood = if (isOver) overMood else AiMood.SAVING_SUCCESS
+
             _uiState.update { state ->
                 val newMessages = state.messages.toMutableList()
                 if (index in newMessages.indices) {
-                    newMessages[index] = draftCard.copy(status = DraftStatus.CONFIRMED, categoryName = catName, transaction = confirmedTx)
-                    val note = if (keyword.isNotBlank()) " (SpendMate đã ghi nhớ quy tắc cho \"$keyword\" -> \"$catName\")" else ""
-                    newMessages.add(ChatMessage.Text(text = "Đã xác nhận và lưu giao dịch vào hệ thống thành công!$note", isAi = true))
+                    newMessages[index] = draftCard.copy(
+                        status = DraftStatus.CONFIRMED,
+                        categoryName = catName,
+                        transaction = confirmedTx,
+                        mood = if (isOver) overMood else draftCard.mood
+                    )
+                    newMessages.add(
+                        ChatMessage.Text(
+                            text = confirmMsgText,
+                            isAi = true,
+                            mood = confirmMood
+                        )
+                    )
                 }
                 state.copy(messages = newMessages)
             }
