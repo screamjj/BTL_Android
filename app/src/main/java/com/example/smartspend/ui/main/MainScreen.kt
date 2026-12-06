@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,12 +25,14 @@ import com.example.smartspend.ui.reports.ReportsScreen
 import com.example.smartspend.ui.reports.ReportsViewModel
 import com.example.smartspend.ui.savings.SavingsGoalsScreen
 import com.example.smartspend.ui.savings.SavingsGoalsViewModel
+import com.example.smartspend.ui.settings.AppCurrency
+import com.example.smartspend.ui.settings.AppTheme
 import com.example.smartspend.ui.settings.SettingsScreen
 import com.example.smartspend.ui.transactions.*
 
 enum class AppTab(val title: String, val icon: ImageVector) {
     DASHBOARD("Tổng quan", Icons.Rounded.Dashboard),
-    TRANSACTIONS("Giao dịch", Icons.Rounded.ReceiptLong),
+    TRANSACTIONS("Giao dịch", Icons.AutoMirrored.Rounded.ReceiptLong),
     BUDGET("Ngân sách", Icons.Rounded.AccountBalanceWallet),
     SPENDMATE("SpendMate", Icons.Rounded.AutoAwesome),
     SETTINGS("Cài đặt", Icons.Rounded.Settings)
@@ -39,6 +42,10 @@ enum class AppTab(val title: String, val icon: ImageVector) {
 @Composable
 fun MainScreen(
     repository: SmartSpendRepository,
+    currentTheme: AppTheme = AppTheme.SYSTEM,
+    onThemeSelected: (AppTheme) -> Unit = {},
+    currentCurrency: AppCurrency = AppCurrency.VND,
+    onCurrencySelected: (AppCurrency) -> Unit = {},
     onLogout: () -> Unit
 ) {
     var currentTab by remember { mutableStateOf(AppTab.DASHBOARD) }
@@ -122,12 +129,14 @@ fun MainScreen(
         showReportsScreen -> {
             ReportsScreen(
                 viewModel = reportsViewModel,
+                currentCurrency = currentCurrency,
                 onBackClick = { showReportsScreen = false }
             )
         }
         showBudgetSubScreen -> {
             BudgetScreen(
                 viewModel = budgetViewModel,
+                currentCurrency = currentCurrency,
                 onBackClick = { showBudgetSubScreen = false }
             )
         }
@@ -161,6 +170,7 @@ fun MainScreen(
                         AppTab.DASHBOARD -> {
                             DashboardScreen(
                                 viewModel = dashboardViewModel,
+                                currentCurrency = currentCurrency,
                                 onAddTransactionClick = {
                                     editingTransactionId = null
                                     showAddTransactionDialog = true
@@ -176,6 +186,7 @@ fun MainScreen(
                         AppTab.TRANSACTIONS -> {
                             TransactionManagementScreen(
                                 viewModel = transactionViewModel,
+                                currentCurrency = currentCurrency,
                                 onAddTransactionClick = {
                                     editingTransactionId = null
                                     showAddTransactionDialog = true
@@ -187,13 +198,20 @@ fun MainScreen(
                             )
                         }
                         AppTab.BUDGET -> {
-                            BudgetScreen(viewModel = budgetViewModel)
+                            BudgetScreen(
+                                viewModel = budgetViewModel,
+                                currentCurrency = currentCurrency
+                            )
                         }
                         AppTab.SPENDMATE -> {
                             SpendMateScreen(viewModel = spendMateViewModel)
                         }
                         AppTab.SETTINGS -> {
                             SettingsScreen(
+                                currentTheme = currentTheme,
+                                onThemeSelected = onThemeSelected,
+                                currentCurrency = currentCurrency,
+                                onCurrencySelected = onCurrencySelected,
                                 onLogout = onLogout,
                                 onNavigateToAiAuto = { showAiAutoScreen = true },
                                 onNavigateToReports = { showReportsScreen = true },
@@ -219,8 +237,12 @@ fun MainScreen(
         )
 
         LaunchedEffect(editingTransactionId, showAddTransactionDialog) {
-            if (showAddTransactionDialog && editingTransactionId == null) {
-                addEditViewModel.resetState()
+            if (showAddTransactionDialog) {
+                if (editingTransactionId == null) {
+                    addEditViewModel.resetState()
+                } else {
+                    addEditViewModel.resetSavedState()
+                }
             }
         }
 

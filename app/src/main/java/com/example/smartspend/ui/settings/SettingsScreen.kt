@@ -10,13 +10,40 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.text.NumberFormat
+import java.util.*
+
+enum class AppTheme(val label: String) {
+    SYSTEM("Mặc định hệ thống"),
+    LIGHT("Sáng (Light)"),
+    DARK("Tối (Dark)")
+}
+
+enum class AppCurrency(val symbol: String, val label: String, val rateFromVnd: Double) {
+    VND("đ", "VND (đ)", 1.0),
+    USD("$", "USD ($)", 1.0 / 25400.0),
+    EUR("€", "EUR (€)", 1.0 / 27000.0);
+
+    fun format(amountInVnd: Double): String {
+        return when (this) {
+            VND -> "${NumberFormat.getInstance(Locale("vi", "VN")).format(amountInVnd.toLong())} đ"
+            USD -> "$${NumberFormat.getInstance(Locale.US).format((amountInVnd * rateFromVnd).toLong())}"
+            EUR -> "€${NumberFormat.getInstance(Locale.GERMANY).format((amountInVnd * rateFromVnd).toLong())}"
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
+    currentTheme: AppTheme = AppTheme.SYSTEM,
+    onThemeSelected: (AppTheme) -> Unit = {},
+    currentCurrency: AppCurrency = AppCurrency.VND,
+    onCurrencySelected: (AppCurrency) -> Unit = {},
     onLogout: () -> Unit,
     onNavigateToAiAuto: () -> Unit,
     onNavigateToReports: () -> Unit,
@@ -30,10 +57,7 @@ fun SettingsScreen(
     var showProfileDialog by remember { mutableStateOf(false) }
     var pinCode by remember { mutableStateOf("") }
 
-    var selectedTheme by remember { mutableStateOf("Mặc định hệ thống") }
     var expandedTheme by remember { mutableStateOf(false) }
-
-    var selectedCurrency by remember { mutableStateOf("VND (đ)") }
     var expandedCurrency by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -67,14 +91,14 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // User Profile Card - Fully clickable & interactive
+            // User Profile Card - Clean, unified surface styling
             item {
                 Card(
                     onClick = { showProfileDialog = true },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -85,13 +109,13 @@ fun SettingsScreen(
                         Surface(
                             modifier = Modifier.size(56.dp),
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary
+                            color = Color(0xFF0F8278)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = "H",
                                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onPrimary
+                                    color = Color.White
                                 )
                             }
                         }
@@ -99,7 +123,8 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Nguyễn Văn Demo",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
@@ -169,13 +194,14 @@ fun SettingsScreen(
             item {
                 SettingsDropdownItem(
                     title = "Giao diện ứng dụng",
-                    subtitle = selectedTheme,
+                    subtitle = currentTheme.label,
                     icon = Icons.Rounded.Palette,
                     expanded = expandedTheme,
                     onExpandedChange = { expandedTheme = it },
-                    options = listOf("Sáng (Light)", "Tối (Dark)", "Mặc định hệ thống"),
-                    onSelectOption = {
-                        selectedTheme = it
+                    options = AppTheme.entries.map { it.label },
+                    onSelectOption = { selectedLabel ->
+                        val theme = AppTheme.entries.firstOrNull { it.label == selectedLabel } ?: AppTheme.SYSTEM
+                        onThemeSelected(theme)
                         expandedTheme = false
                     }
                 )
@@ -184,13 +210,14 @@ fun SettingsScreen(
             item {
                 SettingsDropdownItem(
                     title = "Đơn vị tiền tệ",
-                    subtitle = selectedCurrency,
+                    subtitle = currentCurrency.label,
                     icon = Icons.Rounded.AttachMoney,
                     expanded = expandedCurrency,
                     onExpandedChange = { expandedCurrency = it },
-                    options = listOf("VND (đ)", "USD ($)", "EUR (€)"),
-                    onSelectOption = {
-                        selectedCurrency = it
+                    options = AppCurrency.entries.map { it.label },
+                    onSelectOption = { selectedLabel ->
+                        val currency = AppCurrency.entries.firstOrNull { it.label == selectedLabel } ?: AppCurrency.VND
+                        onCurrencySelected(currency)
                         expandedCurrency = false
                     }
                 )
@@ -221,7 +248,7 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
@@ -393,7 +420,7 @@ fun SettingsDropdownItem(
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable, true),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
         ) {
             Row(
                 modifier = Modifier
@@ -459,7 +486,7 @@ fun SettingsNavigationItem(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
             modifier = Modifier
@@ -515,7 +542,7 @@ fun SettingsToggleItem(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
             modifier = Modifier
@@ -567,7 +594,7 @@ fun SettingsActionItem(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
             modifier = Modifier

@@ -3,6 +3,7 @@ package com.example.smartspend
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -14,16 +15,26 @@ import com.example.smartspend.data.local.InMemoryDatabase
 import com.example.smartspend.ui.auth.LoginScreen
 import com.example.smartspend.ui.auth.LoginViewModel
 import com.example.smartspend.ui.main.MainScreen
+import com.example.smartspend.ui.settings.AppCurrency
+import com.example.smartspend.ui.settings.AppTheme
 import com.example.smartspend.ui.theme.SmartSpendTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Database giả trong bộ nhớ. Khi có Room, thay dòng này bằng repository thật.
         val repository = InMemoryDatabase.repository
 
         setContent {
-            SmartSpendTheme {
+            var currentTheme by rememberSaveable { mutableStateOf(AppTheme.SYSTEM) }
+            var currentCurrency by rememberSaveable { mutableStateOf(AppCurrency.VND) }
+            val systemDark = isSystemInDarkTheme()
+            val isDarkTheme = when (currentTheme) {
+                AppTheme.LIGHT -> false
+                AppTheme.DARK -> true
+                AppTheme.SYSTEM -> systemDark
+            }
+
+            SmartSpendTheme(darkTheme = isDarkTheme) {
                 var loggedIn by rememberSaveable { mutableStateOf(false) }
                 if (!loggedIn) {
                     val loginViewModel: LoginViewModel = viewModel(
@@ -34,9 +45,22 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     )
-                    LoginScreen(viewModel = loginViewModel, onLoginSuccess = { loggedIn = true })
+                    LoginScreen(
+                        viewModel = loginViewModel,
+                        onLoginSuccess = {
+                            loginViewModel.resetLoginState()
+                            loggedIn = true
+                        }
+                    )
                 } else {
-                    MainScreen(repository = repository, onLogout = { loggedIn = false })
+                    MainScreen(
+                        repository = repository,
+                        currentTheme = currentTheme,
+                        onThemeSelected = { currentTheme = it },
+                        currentCurrency = currentCurrency,
+                        onCurrencySelected = { currentCurrency = it },
+                        onLogout = { loggedIn = false }
+                    )
                 }
             }
         }

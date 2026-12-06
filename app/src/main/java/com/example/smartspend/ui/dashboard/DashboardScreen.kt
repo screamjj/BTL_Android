@@ -1,6 +1,6 @@
 package com.example.smartspend.ui.dashboard
-import com.example.smartspend.util.CurrentMonth
 
+import com.example.smartspend.util.CurrentMonth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,19 +19,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.smartspend.data.local.entity.TransactionEntity
-import java.text.NumberFormat
-import java.util.*
+import com.example.smartspend.ui.ai.AiExpressionAvatar
+import com.example.smartspend.ui.ai.AiMood
+import com.example.smartspend.ui.settings.AppCurrency
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel,
+    currentCurrency: AppCurrency = AppCurrency.VND,
     onAddTransactionClick: () -> Unit,
     onViewAllTransactions: () -> Unit,
     onNavigateToSettings: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val currencyFormat = remember { NumberFormat.getInstance(Locale("vi", "VN")) }
 
     Scaffold(
         topBar = {
@@ -49,7 +50,7 @@ fun DashboardScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Tổng quan tháng ${CurrentMonth.label()}",
+                                text = "Tổng quan tháng 10/2026",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -128,7 +129,7 @@ fun DashboardScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "${currencyFormat.format(uiState.balance)} đ",
+                            text = currentCurrency.format(uiState.balance),
                             style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                             color = Color.White
                         )
@@ -163,7 +164,7 @@ fun DashboardScreen(
                                         color = Color.White.copy(alpha = 0.8f)
                                     )
                                     Text(
-                                        text = "${currencyFormat.format(uiState.totalIncome)} đ",
+                                        text = currentCurrency.format(uiState.totalIncome),
                                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                                         color = Color.White
                                     )
@@ -194,7 +195,7 @@ fun DashboardScreen(
                                         color = Color.White.copy(alpha = 0.8f)
                                     )
                                     Text(
-                                        text = "${currencyFormat.format(uiState.totalExpense)} đ",
+                                        text = currentCurrency.format(uiState.totalExpense),
                                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                                         color = Color.White
                                     )
@@ -252,7 +253,15 @@ fun DashboardScreen(
             }
 
             item {
-                // Monthly Budget Summary Card with SpendMate AI suggestion
+                // Monthly / Weekly Budget Summary Card with View Mode toggle and SpendMate AI suggestion
+                val isWeekly = uiState.budgetViewMode == BudgetViewMode.WEEKLY
+                val currentLimit = if (isWeekly) uiState.weeklyBudgetLimit else uiState.monthlyBudgetLimit
+                val currentSpent = if (isWeekly) uiState.weeklyBudgetSpent else uiState.monthlyBudgetSpent
+                val percent = if (currentLimit > 0) ((currentSpent / currentLimit) * 100).toInt() else 0
+                val isOver = currentSpent > currentLimit
+                val progressColor = if (isOver) Color(0xFFD32F2F) else Color(0xFF0F8278)
+                val avatarMood = if (isOver) AiMood.ANGRY else AiMood.HELPFUL
+
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
@@ -271,33 +280,58 @@ fun DashboardScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Ngân sách tháng ${CurrentMonth.label()}",
+                                text = if (isWeekly) "Ngân sách tuần này" else "Ngân sách tháng ${CurrentMonth.label()}",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            val percent = ((uiState.monthlyBudgetSpent / uiState.monthlyBudgetLimit) * 100).toInt()
+
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer
+                                color = if (isOver) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
                             ) {
                                 Text(
                                     text = "$percent% đã dùng",
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    color = if (isOver) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // Toggle View Mode (Weekly vs Monthly)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = !isWeekly,
+                                onClick = { viewModel.setBudgetViewMode(BudgetViewMode.MONTHLY) },
+                                label = { Text("Theo tháng") },
+                                leadingIcon = if (!isWeekly) {
+                                    { Icon(imageVector = Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else null
+                            )
+                            FilterChip(
+                                selected = isWeekly,
+                                onClick = { viewModel.setBudgetViewMode(BudgetViewMode.WEEKLY) },
+                                label = { Text("Theo tuần") },
+                                leadingIcon = if (isWeekly) {
+                                    { Icon(imageVector = Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else null
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
 
                         LinearProgressIndicator(
-                            progress = { (uiState.monthlyBudgetSpent / uiState.monthlyBudgetLimit).toFloat().coerceIn(0f, 1f) },
+                            progress = { (currentSpent / currentLimit).toFloat().coerceIn(0f, 1f) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(8.dp)
                                 .clip(RoundedCornerShape(4.dp)),
-                            color = Color(0xFF0F8278),
+                            color = progressColor,
                             trackColor = MaterialTheme.colorScheme.surfaceVariant
                         )
 
@@ -308,12 +342,12 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "${currencyFormat.format(uiState.monthlyBudgetSpent)} đ",
+                                text = currentCurrency.format(currentSpent),
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = if (isOver) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Hạn mức: ${currencyFormat.format(uiState.monthlyBudgetLimit)} đ",
+                                text = "Hạn mức: ${currentCurrency.format(currentLimit)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -325,23 +359,21 @@ fun DashboardScreen(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
+                            color = if (isOver) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
                         ) {
                             Row(
                                 modifier = Modifier.padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = "SpendMate AI",
-                                    tint = MaterialTheme.colorScheme.tertiary,
-                                    modifier = Modifier.size(20.dp)
+                                AiExpressionAvatar(
+                                    mood = avatarMood,
+                                    size = 32.dp
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = uiState.aiSuggestion,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    color = if (isOver) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer
                                 )
                             }
                         }
@@ -451,7 +483,7 @@ fun DashboardScreen(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "+ Thêm giao dịch",
+                            text = "Thêm giao dịch",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                         )
                     }
@@ -476,7 +508,7 @@ fun DashboardScreen(
                 }
             } else {
                 items(displayTransactions) { tx ->
-                    TransactionItemRow(transaction = tx, currencyFormat = currencyFormat)
+                    TransactionItemRow(transaction = tx, currentCurrency = currentCurrency)
                 }
             }
 
@@ -524,7 +556,7 @@ fun WeeklyDualBarItem(week: String, incomeVal: Float, expenseVal: Float) {
 }
 
 @Composable
-fun TransactionItemRow(transaction: TransactionEntity, currencyFormat: NumberFormat) {
+fun TransactionItemRow(transaction: TransactionEntity, currentCurrency: AppCurrency = AppCurrency.VND) {
     val isIncome = transaction.type == "INCOME"
     val amountColor = if (isIncome) Color(0xFF0F8278) else Color(0xFFC62828)
     val prefix = if (isIncome) "+" else "-"
@@ -582,7 +614,7 @@ fun TransactionItemRow(transaction: TransactionEntity, currencyFormat: NumberFor
             }
 
             Text(
-                text = "$prefix${currencyFormat.format(transaction.amount)} đ",
+                text = "$prefix${currentCurrency.format(transaction.amount)}",
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                 color = amountColor
             )

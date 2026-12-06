@@ -102,4 +102,8 @@ class LoginViewModel(
             _uiState.update { it.copy(isLoading = false, isLoginSuccessful = true) }
         }
     }
+
+    fun resetLoginState() {
+        _uiState.update { it.copy(isLoginSuccessful = false, isLoading = false, errorMessage = null) }
+    }
 }

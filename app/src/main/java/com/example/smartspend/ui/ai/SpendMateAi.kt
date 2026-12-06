@@ -46,8 +46,8 @@ class SpendMateAiClient {
     ): AiTurn = withContext(Dispatchers.IO) {
         val conn = (URL("${SpendMateConfig.BASE_URL}/chat").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 10_000
-            readTimeout = 45_000
+            connectTimeout = 3_000
+            readTimeout = 30_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("X-App-Token", SpendMateConfig.APP_TOKEN)

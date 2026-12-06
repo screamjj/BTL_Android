@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,20 +20,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.smartspend.data.local.entity.TransactionEntity
+import androidx.core.graphics.toColorInt
 import com.example.smartspend.ui.dashboard.TransactionItemRow
-import java.text.NumberFormat
-import java.util.*
+import com.example.smartspend.ui.settings.AppCurrency
+
+private fun parseColorSafe(hex: String): Color =
+    try { Color(hex.toColorInt()) } catch (_: Exception) { Color.Gray }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReportsScreen(
     viewModel: ReportsViewModel,
+    currentCurrency: AppCurrency = AppCurrency.VND,
     onBackClick: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val currencyFormat = remember { NumberFormat.getInstance(Locale("vi", "VN")) }
 
     Scaffold(
         topBar = {
@@ -52,7 +54,7 @@ fun ReportsScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(imageVector = Icons.Rounded.ArrowBack, contentDescription = "Trở lại")
+                        Icon(imageVector = Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Trở lại")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -103,7 +105,7 @@ fun ReportsScreen(
                                     var startAngle = -90f
                                     items.forEach { item ->
                                         val sweepAngle = ((item.amount / total) * 360f).toFloat()
-                                        val color = try { Color(android.graphics.Color.parseColor(item.color)) } catch (e: Exception) { Color.Gray }
+                                        val color = parseColorSafe(item.color)
                                         drawArc(
                                             color = color,
                                             startAngle = startAngle,
@@ -116,7 +118,7 @@ fun ReportsScreen(
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
-                                        text = "${currencyFormat.format(uiState.totalExpense)} đ",
+                                        text = currentCurrency.format(uiState.totalExpense),
                                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -134,7 +136,7 @@ fun ReportsScreen(
                                 modifier = Modifier.weight(1f).padding(start = 16.dp)
                             ) {
                                 uiState.categoryBreakdown.forEach { item ->
-                                    val color = try { Color(android.graphics.Color.parseColor(item.color)) } catch (e: Exception) { Color.Gray }
+                                    val color = parseColorSafe(item.color)
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -158,7 +160,7 @@ fun ReportsScreen(
                 }
             }
 
-            // 2. So với tháng 9 Comparison Card
+            // 2. So với tháng trước Comparison Card
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -171,7 +173,7 @@ fun ReportsScreen(
                             .padding(20.dp)
                     ) {
                         Text(
-                            text = "So với tháng 9",
+                            text = "So với tháng ${CurrentMonth.previousNumber()}",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -181,18 +183,18 @@ fun ReportsScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
-                                text = "${uiState.percentageChange}%",
+                                text = "${if (uiState.percentageChange > 0) "+" else ""}${uiState.percentageChange}%",
                                 style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-                                color = Color(0xFF0F8278)
+                                color = if (uiState.percentageChange <= 0) Color(0xFF0F8278) else Color(0xFFC62828)
                             )
                             Column {
                                 Text(
-                                    text = "Tháng 9 chi 3.600.000 đ",
+                                    text = "Tháng ${CurrentMonth.previousNumber()} chi ${currentCurrency.format(uiState.previousMonthExpense)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Text(
-                                    text = "Tháng ${CurrentMonth.number()} chi ${currencyFormat.format(uiState.totalExpense)} đ",
+                                    text = "Tháng ${CurrentMonth.number()} chi ${currentCurrency.format(uiState.totalExpense)}",
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
@@ -297,7 +299,7 @@ fun ReportsScreen(
             }
 
             items(uiState.transactions) { tx ->
-                TransactionItemRow(transaction = tx, currencyFormat = currencyFormat)
+                TransactionItemRow(transaction = tx, currentCurrency = currentCurrency)
             }
 
             item {

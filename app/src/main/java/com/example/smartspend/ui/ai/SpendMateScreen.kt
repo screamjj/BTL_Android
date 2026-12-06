@@ -16,12 +16,20 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
@@ -76,15 +84,18 @@ fun SpendMateScreen(
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(8.dp))
+                        AiExpressionAvatar(
+                            mood = if (uiState.isTyping) AiMood.THINKING else AiMood.HAPPY,
+                            size = 38.dp
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
                                 text = "SpendMate AI Assistant",
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                             )
                             Text(
-                                text = "Trợ lý tài chính thông minh",
+                                text = if (uiState.isTyping) "Đang suy nghĩ..." else "Trợ lý tài chính thông minh",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -97,7 +108,7 @@ fun SpendMateScreen(
                             Text("${uiState.persona.emoji} ${uiState.persona.label}")
                         }
                         DropdownMenu(expanded = personaMenu, onDismissRequest = { personaMenu = false }) {
-                            Persona.values().forEach { p ->
+                            Persona.entries.forEach { p ->
                                 DropdownMenuItem(
                                     text = { Text("${p.emoji} ${p.label}") },
                                     onClick = { viewModel.setPersona(p); personaMenu = false }
@@ -162,14 +173,40 @@ fun SpendMateScreen(
                         }) {
                             Icon(imageVector = Icons.Rounded.Mic, contentDescription = "Nhập bằng giọng nói")
                         }
+                        val keyboardController = LocalSoftwareKeyboardController.current
+                        val clipboardManager = LocalClipboardManager.current
+
                         OutlinedTextField(
                             value = inputText,
                             onValueChange = { inputText = it },
                             placeholder = { Text("Nhập giao dịch hoặc hỏi SpendMate...") },
                             shape = RoundedCornerShape(24.dp),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(
+                                onSend = {
+                                    if (inputText.isNotBlank()) {
+                                        viewModel.sendMessage(inputText)
+                                        inputText = ""
+                                    }
+                                }
+                            ),
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(end = 8.dp),
+                                .padding(end = 8.dp)
+                                .onFocusChanged { focusState ->
+                                    if (focusState.isFocused) {
+                                        keyboardController?.show()
+                                    }
+                                }
+                                .onPreviewKeyEvent { keyEvent ->
+                                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.isCtrlPressed && keyEvent.key == Key.V) {
+                                        val pasted = clipboardManager.getText()?.text
+                                        if (!pasted.isNullOrBlank()) {
+                                            inputText += pasted
+                                            true
+                                        } else false
+                                    } else false
+                                },
                             maxLines = 2
                         )
                         IconButton(
@@ -181,7 +218,7 @@ fun SpendMateScreen(
                             },
                             colors = IconButtonDefaults.iconButtonColors(containerColor = MaterialTheme.colorScheme.primary)
                         ) {
-                            Icon(imageVector = Icons.Rounded.Send, contentDescription = "Gửi", tint = MaterialTheme.colorScheme.onPrimary)
+                            Icon(imageVector = Icons.AutoMirrored.Rounded.Send, contentDescription = "Gửi", tint = MaterialTheme.colorScheme.onPrimary)
                         }
                     }
                 }
@@ -202,14 +239,23 @@ fun SpendMateScreen(
                     is ChatMessage.Text -> {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = if (msg.isAi) Arrangement.Start else Arrangement.End
+                            horizontalArrangement = if (msg.isAi) Arrangement.Start else Arrangement.End,
+                            verticalAlignment = Alignment.Top
                         ) {
+                            if (msg.isAi) {
+                                AiExpressionAvatar(
+                                    mood = msg.mood,
+                                    size = 34.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
                                 color = if (msg.isAi) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.fillMaxWidth(0.85f)
+                                modifier = Modifier.fillMaxWidth(0.82f)
                             ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
+                                Column(modifier = Modifier.padding(14.dp)) {
                                     Text(
                                         text = msg.text,
                                         style = MaterialTheme.typography.bodyMedium,
@@ -227,17 +273,30 @@ fun SpendMateScreen(
                         }
                     }
                     is ChatMessage.DraftCard -> {
-                        DraftTransactionCardItem(
-                            draftCard = msg,
-                            categories = uiState.categories,
-                            currencyFormat = currencyFormat,
-                            onConfirm = { selectedCatId ->
-                                viewModel.confirmDraftCard(msg, index, selectedCatId)
-                            },
-                            onCancel = {
-                                viewModel.cancelDraftCard(msg, index)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Start,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            AiExpressionAvatar(
+                                mood = msg.mood,
+                                size = 34.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(modifier = Modifier.weight(1f)) {
+                                DraftTransactionCardItem(
+                                    draftCard = msg,
+                                    categories = uiState.categories,
+                                    currencyFormat = currencyFormat,
+                                    onConfirm = { selectedCatId ->
+                                        viewModel.confirmDraftCard(msg, index, selectedCatId)
+                                    },
+                                    onCancel = {
+                                        viewModel.cancelDraftCard(msg, index)
+                                    }
+                                )
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -246,14 +305,20 @@ fun SpendMateScreen(
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start
+                        horizontalArrangement = Arrangement.Start,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        AiExpressionAvatar(
+                            mood = AiMood.THINKING,
+                            size = 34.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant
                         ) {
                             Row(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier.padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {

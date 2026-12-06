@@ -18,10 +18,17 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 sealed interface ChatMessage {
-    data class Text(val text: String, val isAi: Boolean, val timestamp: String = getCurrentTime()) : ChatMessage
+    data class Text(
+        val text: String,
+        val isAi: Boolean,
+        val mood: AiMood = AiMood.HAPPY,
+        val timestamp: String = getCurrentTime()
+    ) : ChatMessage
+
     data class DraftCard(
         val transaction: TransactionEntity,
         val categoryName: String,
+        val mood: AiMood = AiMood.SAVING_SUCCESS,
         val status: DraftStatus = DraftStatus.PENDING,
         val timestamp: String = getCurrentTime()
     ) : ChatMessage
@@ -82,8 +89,16 @@ class SpendMateViewModel(
 
     fun setPersona(p: Persona) {
         if (p == _uiState.value.persona) return
+        val pMood = when (p) {
+            Persona.ANGRY -> AiMood.ANGRY
+            Persona.SAD -> AiMood.SAD
+            Persona.HAPPY -> AiMood.HAPPY
+        }
         _uiState.update {
-            it.copy(persona = p, messages = it.messages + ChatMessage.Text("${p.emoji} ${p.intro}", isAi = true))
+            it.copy(
+                persona = p,
+                messages = it.messages + ChatMessage.Text("${p.emoji} ${p.intro}", isAi = true, mood = pMood)
+            )
         }
     }
 
@@ -101,27 +116,30 @@ class SpendMateViewModel(
     }
 
     fun sendMessage(text: String, imageBase64: String? = null) {
-        if ((text.isBlank() && imageBase64 == null) || _uiState.value.isTyping) return
+        if (text.isBlank() && imageBase64 == null) return
 
         val shown = if (imageBase64 != null) "📷 Ảnh hóa đơn" + if (text.isNotBlank()) "\n${text.trim()}" else "" else text
         _uiState.update { it.copy(messages = it.messages + ChatMessage.Text(text = shown, isAi = false), isTyping = true) }
 
         viewModelScope.launch {
-            val query = text.trim().ifBlank { "Đọc hóa đơn trong ảnh và ghi lại giao dịch giúp mình." }
-            val replies = try {
-                askAi(query, imageBase64)
-            } catch (e: Exception) {
-                if (imageBase64 != null) {
-                    listOf(ChatMessage.Text("Mình chưa đọc được hóa đơn lúc này (AI đang không khả dụng). Bạn thử lại sau hoặc nhập tay giúp mình nhé.", isAi = true))
-                } else {
-                    // AI/backend lỗi: quay về xử lý theo quy tắc để chatbot vẫn dùng được
-                    val fallback = try { processAiResponse(query) }
-                    catch (_: Exception) { ChatMessage.Text("Xin lỗi, mình gặp lỗi khi xử lý yêu cầu này. Bạn thử lại giúp mình nhé.", isAi = true) }
-                    val note = ChatMessage.Text("(Trợ lý AI đang không khả dụng, mình trả lời ở chế độ cơ bản.)", isAi = true)
-                    listOf(note, fallback)
+            try {
+                val query = text.trim().ifBlank { "Đọc hóa đơn trong ảnh và ghi lại giao dịch giúp mình." }
+                val replies = try {
+                    askAi(query, imageBase64)
+                } catch (_: Exception) {
+                    if (imageBase64 != null) {
+                        listOf(ChatMessage.Text("Mình chưa đọc được hóa đơn lúc này (AI đang không khả dụng). Bạn thử lại sau hoặc nhập tay giúp mình nhé.", isAi = true))
+                    } else {
+                        val fallback = try { processAiResponse(query) }
+                        catch (_: Exception) { ChatMessage.Text("Xin lỗi, mình gặp lỗi khi xử lý yêu cầu này. Bạn thử lại giúp mình nhé.", isAi = true) }
+                        val note = ChatMessage.Text("(Trợ lý AI đang không khả dụng, mình trả lời ở chế độ cơ bản.)", isAi = true)
+                        listOf(note, fallback)
+                    }
                 }
+                _uiState.update { it.copy(messages = it.messages + replies) }
+            } finally {
+                _uiState.update { it.copy(isTyping = false) }
             }
-            _uiState.update { it.copy(messages = it.messages + replies, isTyping = false) }
         }
     }
 
@@ -145,10 +163,10 @@ class SpendMateViewModel(
             }
             val drafts = mutableListOf<ChatMessage.DraftCard>()
             var finalText = ""
-            for (round in 0 until SpendMateConfig.MAX_TOOL_ROUNDS) {
+            repeat(SpendMateConfig.MAX_TOOL_ROUNDS) {
                 val turn = aiClient.chat(history, todayStr, persona, ruleLines, catNames)
                 history.put(turn.content)
-                if (turn.calls.isEmpty()) { finalText = turn.text; break }
+                if (turn.calls.isEmpty()) { finalText = turn.text; return@repeat }
 
                 val responses = JSONArray()
                 for ((name, args) in turn.calls) {
@@ -167,7 +185,7 @@ class SpendMateViewModel(
                 // bỏ dữ liệu ảnh khỏi ngữ cảnh để các lượt sau không phải gửi lại ảnh
                 val parts = userC.getJSONArray("parts")
                 for (i in parts.length() - 1 downTo 0) if (parts.getJSONObject(i).has("inlineData")) parts.remove(i)
-                parts.getJSONObject(0).put("text", "[Đã gửi ảnh hóa đơn] " + query)
+                parts.getJSONObject(0).put("text", "[Đã gửi ảnh hóa đơn] $query")
             }
             trimHistory()
             return listOf<ChatMessage>(ChatMessage.Text(finalText.trim(), isAi = true)) + drafts
@@ -266,7 +284,7 @@ class SpendMateViewModel(
 
         return when {
             // Ngân sách
-            "ngân sách" in lower || "hạn mức" in lower -> budgetReply(lower, range, transactions, categories, mentionedCategory, ::vnd)
+            "ngân sách" in lower || "hạn mức" in lower -> budgetReply(transactions, categories, mentionedCategory, ::vnd)
 
             // So sánh với kỳ trước
             "so với" in lower || "so sánh" in lower -> compareReply(transactions, ::vnd)
@@ -338,21 +356,46 @@ class SpendMateViewModel(
         }
     }
 
-    private fun text(s: String) = ChatMessage.Text(text = s, isAi = true)
+    private fun text(s: String, customMood: AiMood? = null): ChatMessage {
+        val currentPersona = _uiState.value.persona
+        val autoMood = when {
+            customMood != null -> customMood
+            "vượt" in s || "hoang phí" in s || "😤" in s || "cảnh báo" in s -> if (currentPersona == Persona.SAD) AiMood.SAD else AiMood.ANGRY
+            "buồn" in s || "😢" in s -> AiMood.SAD
+            currentPersona == Persona.ANGRY -> AiMood.ANGRY
+            currentPersona == Persona.SAD -> AiMood.SAD
+            else -> AiMood.HELPFUL
+        }
+        return ChatMessage.Text(text = s, isAi = true, mood = autoMood)
+    }
 
     private fun isTransactionCommand(lower: String): Boolean {
-        val verbs = listOf("thêm", "ghi", "mua", "đổ", "trả", "ăn", "uống", "grab", "cà phê", "đóng", "nạp", "lương", "thưởng", "nhận", "tiêu", "xem phim")
+        val verbs = listOf("thêm", "them", "ghi", "mua", "đổ", "do", "trả", "tra", "ăn", "an", "uống", "uong", "grab", "cà phê", "ca phe", "đóng", "dong", "nạp", "nap", "lương", "luong", "thưởng", "thuong", "nhận", "nhan", "tiêu", "tieu", "chi", "xem phim")
         return verbs.any { it in lower }
     }
 
     private fun cleanTitle(query: String): String {
-        val t = query.replace(Regex("^(thêm|ghi|ghi lại)\\s+", RegexOption.IGNORE_CASE), "").trim()
-        return t.replaceFirstChar { it.uppercase() }
+        var t = query.lowercase()
+
+        val fillers = listOf(
+            "tôi đã tiêu", "tôi đã chi", "tôi đã mua", "tôi đã trả",
+            "tôi tiêu", "tôi chi", "tôi mua", "tôi trả", "tôi nhận được", "tôi nhận", "tôi vừa đi", "tôi vừa",
+            "vừa đi", "vừa mua", "vừa chi", "vừa tiêu", "vừa nhận", "vừa mới",
+            "đã tiêu", "đã chi", "đã mua", "đã trả", "đã nhận",
+            "thêm giao dịch", "thêm khoản", "thêm", "ghi lại", "ghi", "nhập", "hết", "cho", "mất", "tốn", "khoảng"
+        )
+        for (f in fillers) {
+            t = t.replace(f, "")
+        }
+
+        t = t.replace(Regex("\\d+(?:[.,]\\d+)*\\s*(k|nghìn|ngàn|tr|triệu|củ|đ|đồng|vnd)?", RegexOption.IGNORE_CASE), "")
+        t = t.replace(Regex("[^\\p{L}\\s]"), "").trim()
+
+        if (t.isBlank()) return "Giao dịch"
+        return t.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
     }
 
     private suspend fun budgetReply(
-        lower: String,
-        range: DateRange,
         transactions: List<TransactionEntity>,
         categories: List<CategoryEntity>,
         mentioned: CategoryEntity?,
@@ -388,7 +431,20 @@ class SpendMateViewModel(
         val pct = if (totalLimit > 0) (totalSpent / totalLimit * 100).toInt() else 0
         val detail = budgets.sortedByDescending { (spentByCat[it.categoryId] ?: 0.0) / it.monthlyLimit.coerceAtLeast(1.0) }
             .joinToString("\n") { line(it.categoryId, it.monthlyLimit) }
-        return text("Ngân sách tháng $month: đã dùng ${vnd(totalSpent)}/${vnd(totalLimit)} ($pct%).\n$detail")
+
+        val isOver = totalSpent > totalLimit && totalLimit > 0
+        val alertHeader = if (isOver) {
+            when (_uiState.value.persona) {
+                Persona.ANGRY -> "Trời ơi! 😤 Bạn đã tiêu vượt quá hạn mức ngân sách rồi đó (${vnd(totalSpent)} / ${vnd(totalLimit)})! Tiêu xài hoang phí quá, dừng lại ngay!"
+                Persona.SAD -> "Hงơ... 😢 Ngân sách của bạn đã bị vượt quá rồi (${vnd(totalSpent)} / ${vnd(totalLimit)}). Mình thấy buồn rầu quá..."
+                Persona.HAPPY -> "⚠️ Cảnh báo 😤: Bạn đã tiêu vượt quá ngân sách tháng $month rồi đó (${vnd(totalSpent)} / ${vnd(totalLimit)})!"
+            }
+        } else null
+
+        val fullMsg = if (alertHeader != null) "$alertHeader\n\nChi tiết ngân sách:\n$detail" else "Ngân sách tháng $month: đã dùng ${vnd(totalSpent)}/${vnd(totalLimit)} ($pct%).\n$detail"
+        val mood = if (isOver) (if (_uiState.value.persona == Persona.SAD) AiMood.SAD else AiMood.ANGRY) else null
+
+        return text(fullMsg, mood)
     }
 
     private fun compareReply(transactions: List<TransactionEntity>, vnd: (Double) -> String): ChatMessage {
@@ -470,12 +526,58 @@ class SpendMateViewModel(
                 )
             }
 
+            // Kiểm tra tổng chi tiêu danh mục & tháng sau khi lưu giao dịch này có vượt quá ngân sách không
+            val month = monthFmt.format(Calendar.getInstance().time)
+            val allTxs = try { repository.allTransactions.first().filter { !it.isAiDraft } } catch (_: Exception) { emptyList() }
+            val budgets = try { repository.getBudgetsByMonth(month).first() } catch (_: Exception) { emptyList() }
+
+            val catBudget = budgets.firstOrNull { it.categoryId == catId }
+            val catLimit = catBudget?.monthlyLimit ?: 0.0
+            val catSpent = allTxs.filter { it.type == "EXPENSE" && it.categoryId == catId && it.date.startsWith(month) }.sumOf { it.amount }
+
+            val totalLimit = budgets.sumOf { it.monthlyLimit }
+            val totalSpent = allTxs.filter { it.type == "EXPENSE" && it.date.startsWith(month) }.sumOf { it.amount }
+
+            val isCatOver = catLimit > 0 && catSpent > catLimit
+            val isTotalOver = totalLimit > 0 && totalSpent > totalLimit
+            val isOver = isCatOver || isTotalOver
+
+            val money = NumberFormat.getInstance(Locale.forLanguageTag("vi-VN"))
+            fun vnd(v: Double) = "${money.format(v.toLong())} đ"
+
+            val persona = _uiState.value.persona
+            val overMood = if (persona == Persona.SAD) AiMood.SAD else AiMood.ANGRY
+
+            val confirmMsgText = if (isOver) {
+                val reason = if (isCatOver) "danh mục \"$catName\" (${vnd(catSpent)} / ${vnd(catLimit)})" else "tháng $month (${vnd(totalSpent)} / ${vnd(totalLimit)})"
+                when (persona) {
+                    Persona.ANGRY -> "Trời ơi! 😤 Đã lưu giao dịch \"${confirmedTx.title}\", nhưng khoản chi này làm bạn VƯỢT QUÁ HẠN MỨC NGÂN SÁCH $reason rồi đó! Tiêu xài hoang phí quá, dừng lại ngay!"
+                    Persona.SAD -> "⚠️ Đã lưu giao dịch \"${confirmedTx.title}\". Ôi không... 😢 Chi tiêu $reason đã bị vượt quá hạn mức rồi. Mình thấy buồn rầu quá..."
+                    Persona.HAPPY -> "⚠️ Đã lưu giao dịch \"${confirmedTx.title}\"! Tuy nhiên, CẢNH BÁO 😤: Chi tiêu $reason đã VƯỢT QUÁ HẠN MỨC NGÂN SÁCH! Hãy thắt chặt chi tiêu ngay!"
+                }
+            } else {
+                val note = if (keyword.isNotBlank()) " (SpendMate đã ghi nhớ quy tắc cho \"$keyword\" -> \"$catName\")" else ""
+                "Đã xác nhận và lưu giao dịch vào hệ thống thành công!$note"
+            }
+
+            val confirmMood = if (isOver) overMood else AiMood.SAVING_SUCCESS
+
             _uiState.update { state ->
                 val newMessages = state.messages.toMutableList()
                 if (index in newMessages.indices) {
-                    newMessages[index] = draftCard.copy(status = DraftStatus.CONFIRMED, categoryName = catName, transaction = confirmedTx)
-                    val note = if (keyword.isNotBlank()) " (SpendMate đã ghi nhớ quy tắc cho \"$keyword\" -> \"$catName\")" else ""
-                    newMessages.add(ChatMessage.Text(text = "Đã xác nhận và lưu giao dịch vào hệ thống thành công!$note", isAi = true))
+                    newMessages[index] = draftCard.copy(
+                        status = DraftStatus.CONFIRMED,
+                        categoryName = catName,
+                        transaction = confirmedTx,
+                        mood = if (isOver) overMood else draftCard.mood
+                    )
+                    newMessages.add(
+                        ChatMessage.Text(
+                            text = confirmMsgText,
+                            isAi = true,
+                            mood = confirmMood
+                        )
+                    )
                 }
                 state.copy(messages = newMessages)
             }

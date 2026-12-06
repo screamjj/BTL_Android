@@ -39,6 +39,10 @@ class AddEditTransactionViewModel(
         }
     }
 
+    fun resetSavedState() {
+        _uiState.update { it.copy(isSaved = false, isLoading = false) }
+    }
+
     fun resetState() {
         _uiState.update {
             AddEditTransactionState(
