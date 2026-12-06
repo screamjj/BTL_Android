@@ -24,6 +24,7 @@ import com.example.smartspend.ui.reports.ReportsScreen
 import com.example.smartspend.ui.reports.ReportsViewModel
 import com.example.smartspend.ui.savings.SavingsGoalsScreen
 import com.example.smartspend.ui.savings.SavingsGoalsViewModel
+import com.example.smartspend.ui.settings.AppTheme
 import com.example.smartspend.ui.settings.SettingsScreen
 import com.example.smartspend.ui.transactions.*
 
@@ -39,6 +40,8 @@ enum class AppTab(val title: String, val icon: ImageVector) {
 @Composable
 fun MainScreen(
     repository: SmartSpendRepository,
+    currentTheme: AppTheme = AppTheme.SYSTEM,
+    onThemeSelected: (AppTheme) -> Unit = {},
     onLogout: () -> Unit
 ) {
     var currentTab by remember { mutableStateOf(AppTab.DASHBOARD) }
@@ -194,6 +197,8 @@ fun MainScreen(
                         }
                         AppTab.SETTINGS -> {
                             SettingsScreen(
+                                currentTheme = currentTheme,
+                                onThemeSelected = onThemeSelected,
                                 onLogout = onLogout,
                                 onNavigateToAiAuto = { showAiAutoScreen = true },
                                 onNavigateToReports = { showReportsScreen = true },
