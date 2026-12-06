@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.text.NumberFormat
+import java.util.*
 
 enum class AppTheme(val label: String) {
     SYSTEM("Mặc định hệ thống"),
@@ -21,11 +23,27 @@ enum class AppTheme(val label: String) {
     DARK("Tối (Dark)")
 }
 
+enum class AppCurrency(val symbol: String, val label: String, val rateFromVnd: Double) {
+    VND("đ", "VND (đ)", 1.0),
+    USD("$", "USD ($)", 1.0 / 25400.0),
+    EUR("€", "EUR (€)", 1.0 / 27000.0);
+
+    fun format(amountInVnd: Double): String {
+        return when (this) {
+            VND -> "${NumberFormat.getInstance(Locale("vi", "VN")).format(amountInVnd.toLong())} đ"
+            USD -> "$${NumberFormat.getInstance(Locale.US).format((amountInVnd * rateFromVnd).toLong())}"
+            EUR -> "€${NumberFormat.getInstance(Locale.GERMANY).format((amountInVnd * rateFromVnd).toLong())}"
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     currentTheme: AppTheme = AppTheme.SYSTEM,
     onThemeSelected: (AppTheme) -> Unit = {},
+    currentCurrency: AppCurrency = AppCurrency.VND,
+    onCurrencySelected: (AppCurrency) -> Unit = {},
     onLogout: () -> Unit,
     onNavigateToAiAuto: () -> Unit,
     onNavigateToReports: () -> Unit,
@@ -40,8 +58,6 @@ fun SettingsScreen(
     var pinCode by remember { mutableStateOf("") }
 
     var expandedTheme by remember { mutableStateOf(false) }
-
-    var selectedCurrency by remember { mutableStateOf("VND (đ)") }
     var expandedCurrency by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -194,13 +210,14 @@ fun SettingsScreen(
             item {
                 SettingsDropdownItem(
                     title = "Đơn vị tiền tệ",
-                    subtitle = selectedCurrency,
+                    subtitle = currentCurrency.label,
                     icon = Icons.Rounded.AttachMoney,
                     expanded = expandedCurrency,
                     onExpandedChange = { expandedCurrency = it },
-                    options = listOf("VND (đ)", "USD ($)", "EUR (€)"),
-                    onSelectOption = {
-                        selectedCurrency = it
+                    options = AppCurrency.entries.map { it.label },
+                    onSelectOption = { selectedLabel ->
+                        val currency = AppCurrency.entries.firstOrNull { it.label == selectedLabel } ?: AppCurrency.VND
+                        onCurrencySelected(currency)
                         expandedCurrency = false
                     }
                 )

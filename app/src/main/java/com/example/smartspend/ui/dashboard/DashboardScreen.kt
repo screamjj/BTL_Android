@@ -1,6 +1,6 @@
 package com.example.smartspend.ui.dashboard
-import com.example.smartspend.util.CurrentMonth
 
+import com.example.smartspend.util.CurrentMonth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,19 +21,18 @@ import androidx.compose.ui.unit.dp
 import com.example.smartspend.data.local.entity.TransactionEntity
 import com.example.smartspend.ui.ai.AiExpressionAvatar
 import com.example.smartspend.ui.ai.AiMood
-import java.text.NumberFormat
-import java.util.*
+import com.example.smartspend.ui.settings.AppCurrency
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel,
+    currentCurrency: AppCurrency = AppCurrency.VND,
     onAddTransactionClick: () -> Unit,
     onViewAllTransactions: () -> Unit,
     onNavigateToSettings: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val currencyFormat = remember { NumberFormat.getInstance(Locale("vi", "VN")) }
 
     Scaffold(
         topBar = {
@@ -51,7 +50,7 @@ fun DashboardScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Tổng quan tháng ${CurrentMonth.label()}",
+                                text = "Tổng quan tháng 10/2026",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -130,7 +129,7 @@ fun DashboardScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "${currencyFormat.format(uiState.balance)} đ",
+                            text = currentCurrency.format(uiState.balance),
                             style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                             color = Color.White
                         )
@@ -165,7 +164,7 @@ fun DashboardScreen(
                                         color = Color.White.copy(alpha = 0.8f)
                                     )
                                     Text(
-                                        text = "${currencyFormat.format(uiState.totalIncome)} đ",
+                                        text = currentCurrency.format(uiState.totalIncome),
                                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                                         color = Color.White
                                     )
@@ -196,7 +195,7 @@ fun DashboardScreen(
                                         color = Color.White.copy(alpha = 0.8f)
                                     )
                                     Text(
-                                        text = "${currencyFormat.format(uiState.totalExpense)} đ",
+                                        text = currentCurrency.format(uiState.totalExpense),
                                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                                         color = Color.White
                                     )
@@ -343,12 +342,12 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "${currencyFormat.format(currentSpent)} đ",
+                                text = currentCurrency.format(currentSpent),
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                                 color = if (isOver) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Hạn mức: ${currencyFormat.format(currentLimit)} đ",
+                                text = "Hạn mức: ${currentCurrency.format(currentLimit)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -484,7 +483,7 @@ fun DashboardScreen(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "+ Thêm giao dịch",
+                            text = "Thêm giao dịch",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                         )
                     }
@@ -509,7 +508,7 @@ fun DashboardScreen(
                 }
             } else {
                 items(displayTransactions) { tx ->
-                    TransactionItemRow(transaction = tx, currencyFormat = currencyFormat)
+                    TransactionItemRow(transaction = tx, currentCurrency = currentCurrency)
                 }
             }
 
@@ -557,7 +556,7 @@ fun WeeklyDualBarItem(week: String, incomeVal: Float, expenseVal: Float) {
 }
 
 @Composable
-fun TransactionItemRow(transaction: TransactionEntity, currencyFormat: NumberFormat) {
+fun TransactionItemRow(transaction: TransactionEntity, currentCurrency: AppCurrency = AppCurrency.VND) {
     val isIncome = transaction.type == "INCOME"
     val amountColor = if (isIncome) Color(0xFF0F8278) else Color(0xFFC62828)
     val prefix = if (isIncome) "+" else "-"
@@ -615,7 +614,7 @@ fun TransactionItemRow(transaction: TransactionEntity, currencyFormat: NumberFor
             }
 
             Text(
-                text = "$prefix${currencyFormat.format(transaction.amount)} đ",
+                text = "$prefix${currentCurrency.format(transaction.amount)}",
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                 color = amountColor
             )

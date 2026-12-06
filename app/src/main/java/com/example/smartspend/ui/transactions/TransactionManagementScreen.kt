@@ -18,18 +18,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.smartspend.data.local.entity.TransactionEntity
-import java.text.NumberFormat
-import java.util.*
+import com.example.smartspend.ui.settings.AppCurrency
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionManagementScreen(
     viewModel: TransactionManagementViewModel,
+    currentCurrency: AppCurrency = AppCurrency.VND,
     onAddTransactionClick: () -> Unit,
     onEditTransactionClick: (Long) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val currencyFormat = remember { NumberFormat.getInstance(Locale.forLanguageTag("vi-VN")) }
 
     Scaffold(
         topBar = {
@@ -232,7 +231,7 @@ fun TransactionManagementScreen(
                             TransactionManageCard(
                                 transaction = tx,
                                 categoryName = category?.name ?: "Chưa phân loại",
-                                currencyFormat = currencyFormat,
+                                currentCurrency = currentCurrency,
                                 onItemClick = { onEditTransactionClick(tx.id) },
                                 onDeleteClick = { viewModel.deleteTransaction(tx) }
                             )
@@ -263,7 +262,7 @@ fun getCategoryTagStyle(categoryName: String): Pair<Color, Color> {
 fun TransactionManageCard(
     transaction: TransactionEntity,
     categoryName: String,
-    currencyFormat: NumberFormat,
+    currentCurrency: AppCurrency = AppCurrency.VND,
     onItemClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
@@ -339,7 +338,7 @@ fun TransactionManageCard(
 
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = "$prefix${currencyFormat.format(transaction.amount)} đ",
+                    text = "$prefix${currentCurrency.format(transaction.amount)}",
                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                     color = amountColor
                 )

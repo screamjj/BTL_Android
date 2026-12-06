@@ -4,7 +4,6 @@ import com.example.smartspend.util.CurrentMonth
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -19,17 +18,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import java.text.NumberFormat
-import java.util.*
+import com.example.smartspend.ui.settings.AppCurrency
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BudgetScreen(
     viewModel: BudgetViewModel,
+    currentCurrency: AppCurrency = AppCurrency.VND,
     onBackClick: (() -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val currencyFormat = remember { NumberFormat.getInstance(Locale("vi", "VN")) }
     var expandedThreshold by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -106,7 +104,7 @@ fun BudgetScreen(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
-                            text = "${currencyFormat.format(uiState.remaining)} đ",
+                            text = currentCurrency.format(uiState.remaining),
                             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                             color = Color.White
                         )
@@ -135,12 +133,12 @@ fun BudgetScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Đã dùng: ${currencyFormat.format(uiState.totalSpent)} đ",
+                                text = "Đã dùng: ${currentCurrency.format(uiState.totalSpent)}",
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                                 color = Color.White
                             )
                             Text(
-                                text = "Hạn mức: ${currencyFormat.format(uiState.totalLimit)} đ",
+                                text = "Hạn mức: ${currentCurrency.format(uiState.totalLimit)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.8f)
                             )
@@ -206,7 +204,7 @@ fun BudgetScreen(
             items(uiState.categoryBudgets) { catBudget ->
                 CategoryBudgetCard(
                     categoryBudget = catBudget,
-                    currencyFormat = currencyFormat,
+                    currentCurrency = currentCurrency,
                     onLimitChanged = { newLimit ->
                         viewModel.updateCategoryLimit(catBudget.categoryId, newLimit)
                     }
@@ -223,7 +221,7 @@ fun BudgetScreen(
 @Composable
 fun CategoryBudgetCard(
     categoryBudget: CategoryBudgetUiModel,
-    currencyFormat: NumberFormat,
+    currentCurrency: AppCurrency = AppCurrency.VND,
     onLimitChanged: (Double) -> Unit
 ) {
     val progress = if (categoryBudget.limit > 0) (categoryBudget.spent / categoryBudget.limit).toFloat().coerceIn(0f, 1f) else 0f
@@ -277,7 +275,7 @@ fun CategoryBudgetCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Đã tiêu: ${currencyFormat.format(categoryBudget.spent)} đ",
+                        text = "Đã tiêu: ${currentCurrency.format(categoryBudget.spent)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isOver) Color(0xFFD32F2F) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -313,7 +311,7 @@ fun CategoryBudgetCard(
             if (isOver) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "⚠️ Vượt hạn mức ${currencyFormat.format(categoryBudget.spent - categoryBudget.limit)} đ!",
+                    text = "⚠️ Vượt hạn mức ${currentCurrency.format(categoryBudget.spent - categoryBudget.limit)}!",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = Color(0xFFD32F2F)
                 )

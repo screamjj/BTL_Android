@@ -15,6 +15,7 @@ import com.example.smartspend.data.local.InMemoryDatabase
 import com.example.smartspend.ui.auth.LoginScreen
 import com.example.smartspend.ui.auth.LoginViewModel
 import com.example.smartspend.ui.main.MainScreen
+import com.example.smartspend.ui.settings.AppCurrency
 import com.example.smartspend.ui.settings.AppTheme
 import com.example.smartspend.ui.theme.SmartSpendTheme
 
@@ -25,6 +26,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             var currentTheme by rememberSaveable { mutableStateOf(AppTheme.SYSTEM) }
+            var currentCurrency by rememberSaveable { mutableStateOf(AppCurrency.VND) }
             val systemDark = isSystemInDarkTheme()
             val isDarkTheme = when (currentTheme) {
                 AppTheme.LIGHT -> false
@@ -43,12 +45,20 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     )
-                    LoginScreen(viewModel = loginViewModel, onLoginSuccess = { loggedIn = true })
+                    LoginScreen(
+                        viewModel = loginViewModel,
+                        onLoginSuccess = {
+                            loginViewModel.resetLoginState()
+                            loggedIn = true
+                        }
+                    )
                 } else {
                     MainScreen(
                         repository = repository,
                         currentTheme = currentTheme,
                         onThemeSelected = { currentTheme = it },
+                        currentCurrency = currentCurrency,
+                        onCurrencySelected = { currentCurrency = it },
                         onLogout = { loggedIn = false }
                     )
                 }
