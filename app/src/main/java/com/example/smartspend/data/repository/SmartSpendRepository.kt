@@ -14,7 +14,36 @@ open class SmartSpendRepository(
 ) {
     // Users
     suspend fun getUserByEmail(email: String): UserEntity? = userDao.getUserByEmail(email)
+    suspend fun getUserByPhone(phoneNumber: String): UserEntity? = userDao.getUserByPhone(phoneNumber)
     suspend fun registerUser(user: UserEntity): Long = userDao.insertUser(user)
+
+    suspend fun loginOrRegisterWithPhone(phoneNumber: String): UserEntity {
+        val existing = userDao.getUserByPhone(phoneNumber)
+        if (existing != null) return existing
+
+        val newUser = UserEntity(
+            phoneNumber = phoneNumber.trim(),
+            name = "Người dùng ${phoneNumber.takeLast(4)}",
+            authProvider = "PHONE"
+        )
+        val newId = userDao.insertUser(newUser)
+        return newUser.copy(id = newId)
+    }
+
+    suspend fun loginOrRegisterWithGoogle(email: String, displayName: String): UserEntity {
+        val cleanEmail = email.trim()
+        val existing = userDao.getUserByEmail(cleanEmail)
+        if (existing != null) return existing
+
+        val finalName = displayName.trim().ifBlank { cleanEmail.substringBefore("@") }
+        val newUser = UserEntity(
+            email = cleanEmail,
+            name = finalName,
+            authProvider = "GOOGLE"
+        )
+        val newId = userDao.insertUser(newUser)
+        return newUser.copy(id = newId)
+    }
 
     // Categories
     val allCategories: Flow<List<CategoryEntity>> get() = categoryDao.getAllCategories()

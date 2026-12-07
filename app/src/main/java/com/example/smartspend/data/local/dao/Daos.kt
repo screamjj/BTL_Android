@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.Flow
 
 interface UserDao {
     suspend fun getUserByEmail(email: String): UserEntity?
+    suspend fun getUserByPhone(phoneNumber: String): UserEntity?
     fun getUserById(id: Long): Flow<UserEntity?>
     suspend fun insertUser(user: UserEntity): Long
 }

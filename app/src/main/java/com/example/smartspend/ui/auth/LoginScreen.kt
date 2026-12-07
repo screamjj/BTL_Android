@@ -3,8 +3,10 @@ package com.example.smartspend.ui.auth
 import android.annotation.SuppressLint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -19,18 +21,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.example.smartspend.data.local.dao.AiRuleDao
-import com.example.smartspend.data.local.dao.BudgetDao
-import com.example.smartspend.data.local.dao.CategoryDao
-import com.example.smartspend.data.local.dao.SavingsGoalDao
-import com.example.smartspend.data.local.dao.TransactionDao
-import com.example.smartspend.data.local.dao.UserDao
-import com.example.smartspend.data.local.entity.AiRuleEntity
-import com.example.smartspend.data.local.entity.BudgetEntity
-import com.example.smartspend.data.local.entity.CategoryEntity
-import com.example.smartspend.data.local.entity.SavingsGoalEntity
-import com.example.smartspend.data.local.entity.TransactionEntity
-import com.example.smartspend.data.local.entity.UserEntity
+import com.example.smartspend.data.local.dao.*
+import com.example.smartspend.data.local.entity.*
 import com.example.smartspend.data.repository.SmartSpendRepository
 import com.example.smartspend.ui.theme.SmartSpendTheme
 import kotlinx.coroutines.flow.flowOf
@@ -50,6 +42,22 @@ fun LoginScreen(
         }
     }
 
+    if (uiState.showGoogleAccountPicker) {
+        GoogleAccountPickerDialog(
+            email = uiState.customGoogleEmail,
+            otpInput = uiState.googleOtpInput,
+            isOtpSent = uiState.isGoogleOtpSent,
+            isLoading = uiState.isSendingGoogleOtp,
+            statusMessage = uiState.googleOtpStatusMessage,
+            errorMessage = uiState.googleErrorMessage,
+            onEmailChange = viewModel::updateCustomGoogleEmail,
+            onOtpChange = viewModel::updateGoogleOtpInput,
+            onSendOtp = { viewModel.sendGoogleEmailOtp() },
+            onVerifyOtp = viewModel::verifyGoogleEmailOtp,
+            onDismiss = viewModel::dismissGooglePicker
+        )
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -65,14 +73,15 @@ fun LoginScreen(
                         )
                     )
                 )
-                .windowInsetsPadding(WindowInsets.systemBars),
+                .windowInsetsPadding(WindowInsets.systemBars)
+                .verticalScroll(rememberScrollState()),
             contentAlignment = Alignment.Center
         ) {
             Card(
                 modifier = Modifier
-                    .fillMaxWidth(0.9f)
+                    .fillMaxWidth(0.92f)
                     .wrapContentHeight()
-                    .padding(16.dp),
+                    .padding(vertical = 16.dp),
                 shape = RoundedCornerShape(28.dp),
                 elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
                 colors = CardDefaults.cardColors(
@@ -85,7 +94,7 @@ fun LoginScreen(
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // App Logo / Icon
+                    // App Logo
                     Surface(
                         modifier = Modifier.size(64.dp),
                         shape = RoundedCornerShape(20.dp),
@@ -101,7 +110,7 @@ fun LoginScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
                         text = "SmartSpend",
@@ -111,7 +120,7 @@ fun LoginScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
                         text = "Biết tiền đi đâu, tiêu có kế hoạch.",
@@ -122,6 +131,7 @@ fun LoginScreen(
 
                     Spacer(modifier = Modifier.height(24.dp))
 
+                    // --- FORM EMAIL / MẬT KHẨU ---
                     if (uiState.isRegisterMode) {
                         OutlinedTextField(
                             value = uiState.name,
@@ -184,15 +194,11 @@ fun LoginScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
 
                     Button(
                         onClick = {
-                            if (uiState.isRegisterMode) {
-                                viewModel.register()
-                            } else {
-                                viewModel.login()
-                            }
+                            if (uiState.isRegisterMode) viewModel.register() else viewModel.login()
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -238,11 +244,12 @@ fun LoginScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     OutlinedButton(
-                        onClick = { viewModel.loginWithGoogle() },
+                        onClick = { viewModel.openGooglePicker() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp),
-                        shape = RoundedCornerShape(16.dp)
+                        shape = RoundedCornerShape(16.dp),
+                        enabled = !uiState.isLoading
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Public,
@@ -258,8 +265,7 @@ fun LoginScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
-
+                    Spacer(modifier = Modifier.height(12.dp))
                     TextButton(
                         onClick = { viewModel.toggleMode(!uiState.isRegisterMode) }
                     ) {
@@ -275,6 +281,107 @@ fun LoginScreen(
     }
 }
 
+@Composable
+private fun GoogleAccountPickerDialog(
+    email: String,
+    otpInput: String,
+    isOtpSent: Boolean,
+    isLoading: Boolean,
+    statusMessage: String?,
+    errorMessage: String?,
+    onEmailChange: (String) -> Unit,
+    onOtpChange: (String) -> Unit,
+    onSendOtp: () -> Unit,
+    onVerifyOtp: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { if (!isLoading) onDismiss() },
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Column {
+                Text(
+                    text = "Xác thực tài khoản Gmail",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Nhập Gmail để nhận mã xác thực 6 số",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = onEmailChange,
+                    label = { Text("Địa chỉ Gmail") },
+                    placeholder = { Text("example@gmail.com") },
+                    leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
+                    singleLine = true,
+                    enabled = !isOtpSent && !isLoading,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (isOtpSent) {
+                    if (statusMessage != null) {
+                        Text(
+                            text = statusMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = otpInput,
+                        onValueChange = onOtpChange,
+                        label = { Text("Nhập mã OTP từ Gmail") },
+                        leadingIcon = { Icon(Icons.Rounded.Pin, contentDescription = null) },
+                        singleLine = true,
+                        enabled = !isLoading,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { if (isOtpSent) onVerifyOtp() else onSendOtp() },
+                enabled = !isLoading && (if (isOtpSent) otpInput.length == 6 else email.contains("@"))
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    Text(if (isOtpSent) "Xác nhận & Đăng nhập" else "Gửi mã OTP")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isLoading) {
+                Text("Hủy")
+            }
+        }
+    )
+}
+
 @SuppressLint("ViewModelConstructorInComposable")
 @Preview(showBackground = true, device = "id:pixel_6")
 @Composable
@@ -283,6 +390,7 @@ fun LoginScreenPreview() {
         val repository = object : SmartSpendRepository(
             object : UserDao {
                 override suspend fun getUserByEmail(email: String) = null
+                override suspend fun getUserByPhone(phoneNumber: String) = null
                 override fun getUserById(id: Long) = flowOf<UserEntity?>(null)
                 override suspend fun insertUser(user: UserEntity) = 1L
             },
