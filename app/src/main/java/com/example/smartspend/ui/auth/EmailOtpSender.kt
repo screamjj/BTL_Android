@@ -14,7 +14,7 @@ import javax.mail.internet.MimeMessage
 object EmailOtpSender {
     // ĐIỀN GMAIL VÀ 16 KÝ TỰ APP PASSWORD CỦA BẠN VÀO ĐÂY (viết liền không dấu cách)
     private const val SENDER_EMAIL = "minhng1122005@gmail.com"
-    private const val SENDER_APP_PASSWORD = "xxxxxxxxxxxxxxxx"
+    private const val SENDER_APP_PASSWORD = "ypwp wziw kccv turx"
 
     suspend fun sendOtpEmail(recipientEmail: String, otpCode: String): Result<Unit> =
         withContext(Dispatchers.IO) {
