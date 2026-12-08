@@ -197,7 +197,7 @@ async def chat(req: ChatRequest, x_app_token: str = Header(default="")):
         "generationConfig": {"temperature": 0.5, "maxOutputTokens": 1024},
     }
     try:
-        async with httpx.AsyncClient(timeout=30) as client:
+        async with httpx.AsyncClient(timeout=60.0) as client:
             r = await client.post(URL, json=body, headers={"x-goog-api-key": GEMINI_API_KEY})
     except httpx.HTTPError:
         raise HTTPException(504, "Không kết nối được tới Gemini.")
