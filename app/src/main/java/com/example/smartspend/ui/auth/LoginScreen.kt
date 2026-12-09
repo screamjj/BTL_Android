@@ -194,7 +194,7 @@ fun LoginScreen(
                     OutlinedTextField(
                         value = uiState.password,
                         onValueChange = viewModel::updatePassword,
-                        label = { Text("Mật khẩu (Tối thiểu 6 ký tự)") },
+                        label = { Text("Mật khẩu") },
                         leadingIcon = {
                             Icon(Icons.Rounded.Lock, contentDescription = null)
                         },
@@ -476,7 +476,7 @@ private fun ForgotPasswordDialog(
                     OutlinedTextField(
                         value = newPassword,
                         onValueChange = onNewPasswordChange,
-                        label = { Text("Mật khẩu mới (Tối thiểu 6 ký tự)") },
+                        label = { Text("Mật khẩu mới") },
                         leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
