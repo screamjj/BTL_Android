@@ -27,6 +27,13 @@ object InMemoryDatabase {
     private val goals = MutableStateFlow<List<SavingsGoalEntity>>(emptyList())
     private val rules = MutableStateFlow<List<AiRuleEntity>>(emptyList())
 
+    fun clearAllData() {
+        transactions.value = emptyList()
+        budgets.value = emptyList()
+        goals.value = emptyList()
+        rules.value = emptyList()
+    }
+
     private val userDao = object : UserDao {
         override suspend fun getUserByEmail(email: String): UserEntity? {
             if (email.isBlank()) return null

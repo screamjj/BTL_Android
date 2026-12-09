@@ -20,6 +20,7 @@ data class AddEditTransactionState(
     val aiSuggestion: String? = null,
     val suggestedCategoryId: Long? = null,
     val categories: List<CategoryEntity> = emptyList(),
+    val errorMessage: String? = null,
     val isSaved: Boolean = false,
     val isLoading: Boolean = false
 )
@@ -40,7 +41,7 @@ class AddEditTransactionViewModel(
     }
 
     fun resetSavedState() {
-        _uiState.update { it.copy(isSaved = false, isLoading = false) }
+        _uiState.update { it.copy(isSaved = false, isLoading = false, errorMessage = null) }
     }
 
     fun resetState() {
@@ -85,12 +86,11 @@ class AddEditTransactionViewModel(
     }
 
     fun updateAmount(amount: String) {
-        _uiState.update { it.copy(amount = amount) }
+        _uiState.update { it.copy(amount = amount, errorMessage = null) }
     }
 
     fun updateDescription(description: String) {
         _uiState.update { state ->
-            // Check AI suggestion rule based on keywords
             val lower = description.lowercase()
             val matchedCategory = when {
                 lower.contains("xăng") || lower.contains("grab") || lower.contains("xe") -> state.categories.firstOrNull { it.name.contains("Di chuyển", true) }
@@ -110,7 +110,8 @@ class AddEditTransactionViewModel(
             state.copy(
                 description = description,
                 aiSuggestion = suggestion,
-                suggestedCategoryId = matchedCategory?.id
+                suggestedCategoryId = matchedCategory?.id,
+                errorMessage = null
             )
         }
     }
@@ -118,40 +119,48 @@ class AddEditTransactionViewModel(
     fun updateType(type: String) {
         _uiState.update { state ->
             val defaultCat = state.categories.firstOrNull { it.type == type }?.id ?: state.categoryId
-            state.copy(type = type, categoryId = defaultCat)
+            state.copy(type = type, categoryId = defaultCat, errorMessage = null)
         }
     }
 
     fun updateCategory(categoryId: Long) {
-        _uiState.update { it.copy(categoryId = categoryId, aiSuggestion = null) }
+        _uiState.update { it.copy(categoryId = categoryId, aiSuggestion = null, errorMessage = null) }
     }
 
     fun applyAiSuggestion() {
         val suggestedId = _uiState.value.suggestedCategoryId
         if (suggestedId != null) {
-            _uiState.update { it.copy(categoryId = suggestedId, aiSuggestion = null) }
+            _uiState.update { it.copy(categoryId = suggestedId, aiSuggestion = null, errorMessage = null) }
         }
     }
 
     fun updateDate(date: String) {
-        _uiState.update { it.copy(date = date) }
+        _uiState.update { it.copy(date = date, errorMessage = null) }
     }
 
     fun updateAccount(account: String) {
-        _uiState.update { it.copy(account = account) }
+        _uiState.update { it.copy(account = account, errorMessage = null) }
     }
 
     fun saveTransaction() {
-        viewModelScope.launch {
-            val state = _uiState.value
-            val amountValue = state.amount.toDoubleOrNull() ?: 0.0
-            if (amountValue <= 0.0 || state.description.isBlank()) return@launch
+        val state = _uiState.value
+        val amountValue = state.amount.toDoubleOrNull() ?: 0.0
 
-            _uiState.update { it.copy(isLoading = true) }
+        if (amountValue <= 0.0) {
+            _uiState.update { it.copy(errorMessage = "Vui lòng nhập số tiền hợp lệ (lớn hơn 0 đ).") }
+            return
+        }
+        if (state.description.isBlank()) {
+            _uiState.update { it.copy(errorMessage = "Vui lòng nhập nội dung/diễn giải giao dịch.") }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
 
             val transaction = TransactionEntity(
                 id = transactionId ?: 0L,
-                title = state.description,
+                title = state.description.trim(),
                 amount = amountValue,
                 type = state.type,
                 categoryId = state.categoryId,

@@ -1,5 +1,6 @@
 package com.example.smartspend.data.repository
 
+import com.example.smartspend.data.local.InMemoryDatabase
 import com.example.smartspend.data.local.dao.*
 import com.example.smartspend.data.local.entity.*
 import kotlinx.coroutines.flow.Flow
@@ -69,4 +70,9 @@ open class SmartSpendRepository(
     val allAiRules: Flow<List<AiRuleEntity>> get() = aiRuleDao.getAllAiRules()
     suspend fun insertAiRule(rule: AiRuleEntity): Long = aiRuleDao.insertAiRule(rule)
     suspend fun deleteAiRule(rule: AiRuleEntity) = aiRuleDao.deleteAiRule(rule)
+
+    // Clear all data
+    suspend fun clearAllData() {
+        InMemoryDatabase.clearAllData()
+    }
 }

@@ -58,6 +58,35 @@ fun LoginScreen(
         )
     }
 
+    if (uiState.showRegisterOtpDialog) {
+        RegisterOtpDialog(
+            otpInput = uiState.registerOtpInput,
+            statusMessage = uiState.registerOtpMessage,
+            errorMessage = uiState.errorMessage,
+            isLoading = uiState.isLoading,
+            onOtpChange = viewModel::updateRegisterOtpInput,
+            onConfirm = viewModel::confirmRegisterOtp,
+            onDismiss = viewModel::dismissRegisterOtpDialog
+        )
+    }
+
+    if (uiState.showForgotPasswordDialog) {
+        ForgotPasswordDialog(
+            email = uiState.forgotEmail,
+            otpInput = uiState.forgotOtpInput,
+            newPassword = uiState.forgotNewPassword,
+            isOtpSent = uiState.forgotOtpSent,
+            statusMessage = uiState.forgotMessage,
+            errorMessage = uiState.forgotError,
+            onEmailChange = viewModel::updateForgotEmail,
+            onOtpChange = viewModel::updateForgotOtpInput,
+            onNewPasswordChange = viewModel::updateForgotNewPassword,
+            onSendOtp = viewModel::sendForgotOtp,
+            onConfirmReset = viewModel::resetPasswordWithOtp,
+            onDismiss = viewModel::dismissForgotPassword
+        )
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -165,7 +194,7 @@ fun LoginScreen(
                     OutlinedTextField(
                         value = uiState.password,
                         onValueChange = viewModel::updatePassword,
-                        label = { Text("Mật khẩu") },
+                        label = { Text("Mật khẩu (Tối thiểu 6 ký tự)") },
                         leadingIcon = {
                             Icon(Icons.Rounded.Lock, contentDescription = null)
                         },
@@ -184,21 +213,36 @@ fun LoginScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
+                    if (!uiState.isRegisterMode) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            TextButton(onClick = { viewModel.openForgotPassword() }) {
+                                Text(
+                                    text = "Quên mật khẩu?",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+
                     if (uiState.errorMessage != null) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = uiState.errorMessage!!,
                             color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                             textAlign = TextAlign.Center
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     Button(
                         onClick = {
-                            if (uiState.isRegisterMode) viewModel.register() else viewModel.login()
+                            if (uiState.isRegisterMode) viewModel.startRegistrationFlow() else viewModel.login()
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -279,6 +323,191 @@ fun LoginScreen(
             }
         }
     }
+}
+
+@Composable
+private fun RegisterOtpDialog(
+    otpInput: String,
+    statusMessage: String?,
+    errorMessage: String?,
+    isLoading: Boolean,
+    onOtpChange: (String) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Column {
+                Text(
+                    text = "Xác thực OTP Đăng ký",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Nhập mã OTP 6 số để hoàn tất tạo tài khoản",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (statusMessage != null) {
+                    Text(
+                        text = statusMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                OutlinedTextField(
+                    value = otpInput,
+                    onValueChange = onOtpChange,
+                    label = { Text("Mã OTP 6 số") },
+                    leadingIcon = { Icon(Icons.Rounded.Pin, contentDescription = null) },
+                    singleLine = true,
+                    enabled = !isLoading,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = !isLoading && otpInput.length == 6
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    Text("Hoàn tất Đăng ký")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isLoading) {
+                Text("Hủy")
+            }
+        }
+    )
+}
+
+@Composable
+private fun ForgotPasswordDialog(
+    email: String,
+    otpInput: String,
+    newPassword: String,
+    isOtpSent: Boolean,
+    statusMessage: String?,
+    errorMessage: String?,
+    onEmailChange: (String) -> Unit,
+    onOtpChange: (String) -> Unit,
+    onNewPasswordChange: (String) -> Unit,
+    onSendOtp: () -> Unit,
+    onConfirmReset: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Column {
+                Text(
+                    text = "Khôi phục mật khẩu",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Nhập email đăng ký để nhận mã OTP khôi phục",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = onEmailChange,
+                    label = { Text("Email tài khoản") },
+                    leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
+                    singleLine = true,
+                    enabled = !isOtpSent,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (isOtpSent) {
+                    if (statusMessage != null) {
+                        Text(
+                            text = statusMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = otpInput,
+                        onValueChange = onOtpChange,
+                        label = { Text("Mã OTP 6 số") },
+                        leadingIcon = { Icon(Icons.Rounded.Pin, contentDescription = null) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = newPassword,
+                        onValueChange = onNewPasswordChange,
+                        label = { Text("Mật khẩu mới (Tối thiểu 6 ký tự)") },
+                        leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { if (isOtpSent) onConfirmReset() else onSendOtp() },
+                enabled = if (isOtpSent) otpInput.length == 6 && newPassword.length >= 6 else email.contains("@")
+            ) {
+                Text(if (isOtpSent) "Đặt lại mật khẩu" else "Gửi mã OTP")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Hủy")
+            }
+        }
+    )
 }
 
 @Composable

@@ -17,6 +17,22 @@ data class LoginUiState(
     val password: String = "",
     val name: String = "",
     val isRegisterMode: Boolean = false,
+
+    // Registration OTP
+    val showRegisterOtpDialog: Boolean = false,
+    val registerOtpInput: String = "",
+    val registerOtpSent: Boolean = false,
+    val registerOtpMessage: String? = null,
+
+    // Forgot Password
+    val showForgotPasswordDialog: Boolean = false,
+    val forgotEmail: String = "",
+    val forgotOtpInput: String = "",
+    val forgotNewPassword: String = "",
+    val forgotOtpSent: Boolean = false,
+    val forgotMessage: String? = null,
+    val forgotError: String? = null,
+
     // Google / Gmail OTP Dialog
     val showGoogleAccountPicker: Boolean = false,
     val customGoogleEmail: String = "",
@@ -25,6 +41,7 @@ data class LoginUiState(
     val googleOtpStatusMessage: String? = null,
     val googleErrorMessage: String? = null,
     val isSendingGoogleOtp: Boolean = false,
+
     // Common
     val currentUser: UserEntity? = null,
     val isLoading: Boolean = false,
@@ -40,6 +57,8 @@ class LoginViewModel(
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
 
     private var currentGeneratedGoogleOtp: String? = null
+    private var currentGeneratedRegisterOtp: String? = null
+    private var currentGeneratedForgotOtp: String? = null
 
     // --- Email / Password ---
     fun updateEmail(email: String) {
@@ -84,7 +103,8 @@ class LoginViewModel(
         }
     }
 
-    fun register() {
+    // --- Registration OTP Flow ---
+    fun startRegistrationFlow() {
         val name = _uiState.value.name.trim()
         val email = _uiState.value.email.trim()
         val password = _uiState.value.password
@@ -93,26 +113,172 @@ class LoginViewModel(
             _uiState.update { it.copy(errorMessage = "Vui lòng điền đầy đủ thông tin đăng ký.") }
             return
         }
+        if (!email.contains("@") || !email.contains(".")) {
+            _uiState.update { it.copy(errorMessage = "Địa chỉ email không hợp lệ.") }
+            return
+        }
+        if (password.length < 6) {
+            _uiState.update { it.copy(errorMessage = "Mật khẩu phải có ít nhất 6 ký tự.") }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            val existing = repository.getUserByEmail(email)
+            if (existing != null) {
+                _uiState.update { it.copy(isLoading = false, errorMessage = "Email này đã được đăng ký tài khoản.") }
+                return@launch
+            }
+
+            val otp = String.format("%06d", Random.nextInt(100000, 999999))
+            currentGeneratedRegisterOtp = otp
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    showRegisterOtpDialog = true,
+                    registerOtpInput = "",
+                    registerOtpSent = true,
+                    registerOtpMessage = "Mã OTP 6 số ($otp) đã được tạo và gửi đến $email."
+                )
+            }
+        }
+    }
+
+    fun updateRegisterOtpInput(otp: String) {
+        val digits = otp.filter { it.isDigit() }.take(6)
+        _uiState.update { it.copy(registerOtpInput = digits, errorMessage = null) }
+    }
+
+    fun dismissRegisterOtpDialog() {
+        currentGeneratedRegisterOtp = null
+        _uiState.update { it.copy(showRegisterOtpDialog = false, registerOtpInput = "") }
+    }
+
+    fun confirmRegisterOtp() {
+        val input = _uiState.value.registerOtpInput.trim()
+        val expected = currentGeneratedRegisterOtp
+
+        if (input.length != 6 || input != expected) {
+            _uiState.update { it.copy(errorMessage = "Mã OTP không chính xác, vui lòng thử lại.") }
+            return
+        }
+
+        val name = _uiState.value.name.trim()
+        val email = _uiState.value.email.trim()
+        val password = _uiState.value.password
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
-                val existing = repository.getUserByEmail(email)
-                if (existing != null) {
-                    _uiState.update { it.copy(isLoading = false, errorMessage = "Email này đã được đăng ký.") }
-                } else {
-                    val newUser = UserEntity(email = email, password = password, name = name, authProvider = "EMAIL")
-                    val id = repository.registerUser(newUser)
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            currentUser = newUser.copy(id = id),
-                            isLoginSuccessful = true
-                        )
-                    }
+                val newUser = UserEntity(email = email, password = password, name = name, authProvider = "EMAIL")
+                val id = repository.registerUser(newUser)
+                currentGeneratedRegisterOtp = null
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        showRegisterOtpDialog = false,
+                        currentUser = newUser.copy(id = id),
+                        isLoginSuccessful = true
+                    )
                 }
             } catch (e: Exception) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Đã xảy ra lỗi đăng ký.") }
+                _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Lỗi đăng ký tài khoản.") }
+            }
+        }
+    }
+
+    // --- Forgot Password Flow ---
+    fun openForgotPassword() {
+        currentGeneratedForgotOtp = null
+        _uiState.update {
+            it.copy(
+                showForgotPasswordDialog = true,
+                forgotEmail = _uiState.value.email,
+                forgotOtpInput = "",
+                forgotNewPassword = "",
+                forgotOtpSent = false,
+                forgotMessage = null,
+                forgotError = null
+            )
+        }
+    }
+
+    fun dismissForgotPassword() {
+        currentGeneratedForgotOtp = null
+        _uiState.update { it.copy(showForgotPasswordDialog = false, forgotError = null) }
+    }
+
+    fun updateForgotEmail(email: String) {
+        _uiState.update { it.copy(forgotEmail = email, forgotError = null) }
+    }
+
+    fun updateForgotOtpInput(otp: String) {
+        val digits = otp.filter { it.isDigit() }.take(6)
+        _uiState.update { it.copy(forgotOtpInput = digits, forgotError = null) }
+    }
+
+    fun updateForgotNewPassword(pass: String) {
+        _uiState.update { it.copy(forgotNewPassword = pass, forgotError = null) }
+    }
+
+    fun sendForgotOtp() {
+        val email = _uiState.value.forgotEmail.trim()
+        if (!email.contains("@") || !email.contains(".")) {
+            _uiState.update { it.copy(forgotError = "Email không hợp lệ.") }
+            return
+        }
+
+        viewModelScope.launch {
+            val user = repository.getUserByEmail(email)
+            if (user == null && email != "demo@smartspend.vn") {
+                _uiState.update { it.copy(forgotError = "Chưa có tài khoản nào đăng ký với email này.") }
+                return@launch
+            }
+
+            val otp = String.format("%06d", Random.nextInt(100000, 999999))
+            currentGeneratedForgotOtp = otp
+            _uiState.update {
+                it.copy(
+                    forgotOtpSent = true,
+                    forgotMessage = "Mã OTP khôi phục 6 số ($otp) đã được gửi đến $email.",
+                    forgotError = null
+                )
+            }
+        }
+    }
+
+    fun resetPasswordWithOtp() {
+        val email = _uiState.value.forgotEmail.trim()
+        val otpInput = _uiState.value.forgotOtpInput.trim()
+        val newPass = _uiState.value.forgotNewPassword
+        val expected = currentGeneratedForgotOtp
+
+        if (expected == null || !uiState.value.forgotOtpSent) {
+            _uiState.update { it.copy(forgotError = "Vui lòng bấm gửi mã OTP trước.") }
+            return
+        }
+        if (otpInput != expected) {
+            _uiState.update { it.copy(forgotError = "Mã OTP không chính xác.") }
+            return
+        }
+        if (newPass.length < 6) {
+            _uiState.update { it.copy(forgotError = "Mật khẩu mới phải có ít nhất 6 ký tự.") }
+            return
+        }
+
+        viewModelScope.launch {
+            val existing = repository.getUserByEmail(email)
+            if (existing != null) {
+                repository.registerUser(existing.copy(password = newPass))
+            }
+            currentGeneratedForgotOtp = null
+            _uiState.update {
+                it.copy(
+                    showForgotPasswordDialog = false,
+                    email = email,
+                    password = newPass,
+                    errorMessage = null
+                )
             }
         }
     }

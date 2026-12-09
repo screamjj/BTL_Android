@@ -1,5 +1,6 @@
 package com.example.smartspend.ui.settings
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -12,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
@@ -44,6 +46,7 @@ fun SettingsScreen(
     onThemeSelected: (AppTheme) -> Unit = {},
     currentCurrency: AppCurrency = AppCurrency.VND,
     onCurrencySelected: (AppCurrency) -> Unit = {},
+    onClearData: () -> Unit = {},
     onLogout: () -> Unit,
     onNavigateToAiAuto: () -> Unit,
     onNavigateToReports: () -> Unit,
@@ -341,6 +344,7 @@ fun SettingsScreen(
     }
 
     // Clear Data Confirmation Dialog
+    val context = LocalContext.current
     if (showClearDataDialog) {
         AlertDialog(
             onDismissRequest = { showClearDataDialog = false },
@@ -349,6 +353,8 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        onClearData()
+                        Toast.makeText(context, "Đã xóa toàn bộ dữ liệu ứng dụng thành công!", Toast.LENGTH_SHORT).show()
                         showClearDataDialog = false
                     }
                 ) {

@@ -1,5 +1,6 @@
 package com.example.smartspend.ui.savings
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,8 +14,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.smartspend.data.local.entity.SavingsGoalEntity
 import java.text.NumberFormat
@@ -28,10 +31,12 @@ fun SavingsGoalsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val currencyFormat = remember { NumberFormat.getInstance(Locale("vi", "VN")) }
+    val context = LocalContext.current
 
     var goalName by remember { mutableStateOf("") }
     var targetAmountStr by remember { mutableStateOf("") }
     var targetDateStr by remember { mutableStateOf("2027-06") }
+    var formError by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
         topBar = {
@@ -72,8 +77,14 @@ fun SavingsGoalsScreen(
                 SavingsGoalCard(
                     goal = goal,
                     currencyFormat = currencyFormat,
-                    onDeposit = { amount -> viewModel.addDeposit(goal, amount) },
-                    onDelete = { viewModel.deleteGoal(goal) }
+                    onDeposit = { amount ->
+                        viewModel.addDeposit(goal, amount)
+                        Toast.makeText(context, "Đã nạp ${currencyFormat.format(amount)} đ vào '${goal.title}'!", Toast.LENGTH_SHORT).show()
+                    },
+                    onDelete = {
+                        viewModel.deleteGoal(goal)
+                        Toast.makeText(context, "Đã xóa mục tiêu '${goal.title}'", Toast.LENGTH_SHORT).show()
+                    }
                 )
             }
 
@@ -92,51 +103,82 @@ fun SavingsGoalsScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "Thêm mục tiêu tiết kiệm",
+                            text = "Thêm mục tiêu tiết kiệm mới",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
 
                         OutlinedTextField(
                             value = goalName,
-                            onValueChange = { goalName = it },
-                            label = { Text("Tên mục tiêu (VD: Laptop mới)") },
+                            onValueChange = {
+                                goalName = it
+                                formError = null
+                            },
+                            label = { Text("Tên mục tiêu (VD: Mua Laptop)") },
                             modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp)
                         )
 
                         OutlinedTextField(
                             value = targetAmountStr,
-                            onValueChange = { targetAmountStr = it },
+                            onValueChange = {
+                                targetAmountStr = it
+                                formError = null
+                            },
                             label = { Text("Số tiền cần đạt (VNĐ)") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                         )
 
                         OutlinedTextField(
                             value = targetDateStr,
-                            onValueChange = { targetDateStr = it },
-                            label = { Text("Dự kiến (VD: 2027-06)") },
+                            onValueChange = {
+                                targetDateStr = it
+                                formError = null
+                            },
+                            label = { Text("Dự kiến đạt (VD: 2027-06)") },
                             modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp)
                         )
+
+                        if (formError != null) {
+                            Text(
+                                text = formError!!,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
 
                         Button(
                             onClick = {
                                 val amt = targetAmountStr.toDoubleOrNull()
-                                if (goalName.isNotBlank() && amt != null && amt > 0) {
-                                    viewModel.addSavingsGoal(goalName, amt, targetDateStr)
-                                    goalName = ""
-                                    targetAmountStr = ""
+                                if (goalName.isBlank()) {
+                                    formError = "Vui lòng nhập tên mục tiêu tiết kiệm."
+                                    return@Button
                                 }
+                                if (amt == null || amt <= 0) {
+                                    formError = "Vui lòng nhập số tiền mục tiêu hợp lệ (lớn hơn 0 đ)."
+                                    return@Button
+                                }
+
+                                viewModel.addSavingsGoal(goalName.trim(), amt, targetDateStr.trim())
+                                Toast.makeText(context, "Đã thêm mục tiêu '${goalName.trim()}' thành công!", Toast.LENGTH_SHORT).show()
+                                goalName = ""
+                                targetAmountStr = ""
+                                formError = null
                             },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Thêm mục tiêu", fontWeight = FontWeight.Bold)
+                            Text("Tạo mục tiêu", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -158,8 +200,12 @@ fun SavingsGoalCard(
 ) {
     val progress = if (goal.targetAmount > 0) (goal.currentAmount / goal.targetAmount).toFloat().coerceIn(0f, 1f) else 0f
     val pct = (progress * 100).toInt()
-    val remainingMonths = 8 // Estimated months
-    val monthlyNeeded = if (remainingMonths > 0) (goal.targetAmount - goal.currentAmount) / remainingMonths else 0.0
+    val remainingMonths = 8
+    val monthlyNeeded = if (remainingMonths > 0) (goal.targetAmount - goal.currentAmount).coerceAtLeast(0.0) / remainingMonths else 0.0
+
+    var showCustomDepositDialog by remember { mutableStateOf(false) }
+    var customDepositStr by remember { mutableStateOf("") }
+    var depositError by remember { mutableStateOf<String?>(null) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -216,7 +262,7 @@ fun SavingsGoalCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Cần tiết kiệm ${currencyFormat.format(monthlyNeeded)} đ/tháng",
+                    text = "Cần ${currencyFormat.format(monthlyNeeded)} đ/tháng",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -226,23 +272,84 @@ fun SavingsGoalCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedButton(
                     onClick = { onDeposit(500000.0) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text("+500.000 đ")
+                    Text("+500k")
                 }
-                Button(
+                OutlinedButton(
                     onClick = { onDeposit(1000000.0) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text("+1.000.000 đ")
+                    Text("+1tr")
+                }
+                Button(
+                    onClick = { showCustomDepositDialog = true },
+                    modifier = Modifier.weight(1.2f),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(imageVector = Icons.Rounded.AddCard, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Nạp tiền")
                 }
             }
         }
+    }
+
+    if (showCustomDepositDialog) {
+        AlertDialog(
+            onDismissRequest = { showCustomDepositDialog = false },
+            title = { Text("Nạp tiền vào '${goal.title}'") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Nhập số tiền bạn muốn tích lũy thêm:")
+                    OutlinedTextField(
+                        value = customDepositStr,
+                        onValueChange = {
+                            customDepositStr = it
+                            depositError = null
+                        },
+                        label = { Text("Số tiền nạp (VNĐ)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (depositError != null) {
+                        Text(
+                            text = depositError!!,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val amt = customDepositStr.toDoubleOrNull()
+                        if (amt == null || amt <= 0) {
+                            depositError = "Vui lòng nhập số tiền hợp lệ (>0 đ)."
+                            return@Button
+                        }
+                        onDeposit(amt)
+                        showCustomDepositDialog = false
+                        customDepositStr = ""
+                        depositError = null
+                    }
+                ) {
+                    Text("Xác nhận nạp")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomDepositDialog = false }) {
+                    Text("Hủy")
+                }
+            }
+        )
     }
 }

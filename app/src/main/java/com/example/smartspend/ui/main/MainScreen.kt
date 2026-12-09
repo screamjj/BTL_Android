@@ -15,6 +15,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.smartspend.data.local.InMemoryDatabase
 import com.example.smartspend.data.repository.SmartSpendRepository
 import com.example.smartspend.ui.ai.*
 import com.example.smartspend.ui.budget.BudgetScreen
@@ -212,6 +213,7 @@ fun MainScreen(
                                 onThemeSelected = onThemeSelected,
                                 currentCurrency = currentCurrency,
                                 onCurrencySelected = onCurrencySelected,
+                                onClearData = { InMemoryDatabase.clearAllData() },
                                 onLogout = onLogout,
                                 onNavigateToAiAuto = { showAiAutoScreen = true },
                                 onNavigateToReports = { showReportsScreen = true },
