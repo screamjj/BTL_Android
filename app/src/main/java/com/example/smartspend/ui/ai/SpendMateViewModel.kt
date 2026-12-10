@@ -163,10 +163,21 @@ class SpendMateViewModel(
             }
             val drafts = mutableListOf<ChatMessage.DraftCard>()
             var finalText = ""
-            repeat(SpendMateConfig.MAX_TOOL_ROUNDS) {
+            for (round in 0 until SpendMateConfig.MAX_TOOL_ROUNDS) {
                 val turn = aiClient.chat(history, todayStr, persona, ruleLines, catNames)
                 history.put(turn.content)
-                if (turn.calls.isEmpty()) { finalText = turn.text; return@repeat }
+
+                // Gỡ ảnh base64 khỏi history ngay sau lượt 0 để tránh gửi lại dung lượng ảnh nặng ở các lượt tool calling sau
+                if (round == 0 && imageBase64 != null) {
+                    val parts = userC.getJSONArray("parts")
+                    for (i in parts.length() - 1 downTo 0) if (parts.getJSONObject(i).has("inlineData")) parts.remove(i)
+                    parts.getJSONObject(0).put("text", "[Đã gửi ảnh hóa đơn] $query")
+                }
+
+                if (turn.calls.isEmpty()) {
+                    finalText = turn.text
+                    break
+                }
 
                 val responses = JSONArray()
                 for ((name, args) in turn.calls) {
@@ -180,12 +191,6 @@ class SpendMateViewModel(
             if (finalText.isBlank()) {
                 finalText = if (drafts.isNotEmpty()) "Mình đã soạn bản nháp giao dịch, bạn kiểm tra và xác nhận nhé."
                 else "Mình chưa trả lời được câu này, bạn thử diễn đạt lại giúp mình nhé."
-            }
-            if (imageBase64 != null) {
-                // bỏ dữ liệu ảnh khỏi ngữ cảnh để các lượt sau không phải gửi lại ảnh
-                val parts = userC.getJSONArray("parts")
-                for (i in parts.length() - 1 downTo 0) if (parts.getJSONObject(i).has("inlineData")) parts.remove(i)
-                parts.getJSONObject(0).put("text", "[Đã gửi ảnh hóa đơn] $query")
             }
             trimHistory()
             return listOf<ChatMessage>(ChatMessage.Text(finalText.trim(), isAi = true)) + drafts
