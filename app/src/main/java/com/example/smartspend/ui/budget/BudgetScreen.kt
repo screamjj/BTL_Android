@@ -15,10 +15,57 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import java.text.NumberFormat
+import java.util.*
 import com.example.smartspend.ui.settings.AppCurrency
+
+fun formatNumberInput(raw: String): String {
+    val clean = raw.replace(Regex("[^0-9]"), "")
+    if (clean.isEmpty()) return ""
+    val parsed = clean.toLongOrNull() ?: return raw
+    return NumberFormat.getInstance(Locale("vi", "VN")).format(parsed)
+}
+
+fun getCategoryStyle(categoryName: String, iconStr: String = ""): Pair<ImageVector, Color> {
+    val nameLower = categoryName.lowercase().trim()
+    val iconLower = iconStr.lowercase().trim()
+
+    return when {
+        nameLower.contains("ăn uống") || iconLower == "restaurant" ->
+            Pair(Icons.Rounded.Restaurant, Color(0xFFFF5722)) // Deep Orange
+
+        nameLower.contains("di chuyển") || iconLower == "directions_car" ->
+            Pair(Icons.Rounded.DirectionsCar, Color(0xFF2196F3)) // Blue
+
+        nameLower.contains("mua sắm") || iconLower == "shopping_bag" ->
+            Pair(Icons.Rounded.ShoppingBag, Color(0xFF9C27B0)) // Purple
+
+        nameLower.contains("hóa đơn") || nameLower.contains("tiện ích") || iconLower.contains("receipt") ->
+            Pair(Icons.Rounded.ReceiptLong, Color(0xFFFF9800)) // Amber / Orange
+
+        nameLower.contains("giải trí") || iconLower == "movie" || iconLower == "sports_esports" ->
+            Pair(Icons.Rounded.SportsEsports, Color(0xFFE91E63)) // Pink
+
+        nameLower.contains("học tập") || iconLower == "school" ->
+            Pair(Icons.Rounded.School, Color(0xFF3F51B5)) // Indigo
+
+        nameLower.contains("y tế") || nameLower.contains("sức khỏe") || iconLower == "medical_services" ->
+            Pair(Icons.Rounded.MedicalServices, Color(0xFF009688)) // Teal
+
+        nameLower.contains("lương") || iconLower == "payments" ->
+            Pair(Icons.Rounded.Payments, Color(0xFF4CAF50)) // Green
+
+        nameLower.contains("thưởng") || iconLower == "redeem" ->
+            Pair(Icons.Rounded.Redeem, Color(0xFF8BC34A)) // Light Green
+
+        else ->
+            Pair(Icons.Rounded.Category, Color(0xFF607D8B)) // Blue Grey
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -228,22 +275,16 @@ fun CategoryBudgetCard(
     val isOver = categoryBudget.spent > categoryBudget.limit && categoryBudget.limit > 0
     val isNear = progress >= 0.8f && !isOver
 
-    val statusColor = when {
+    val (categoryIcon, categoryColor) = getCategoryStyle(categoryBudget.categoryName, categoryBudget.icon)
+
+    val progressColor = when {
         isOver -> Color(0xFFD32F2F)
         isNear -> Color(0xFFFF9800)
-        else -> Color(0xFF0F8278)
+        else -> categoryColor
     }
 
-    var limitText by remember(categoryBudget.limit) { mutableStateOf(categoryBudget.limit.toLong().toString()) }
-
-    val iconVector = when (categoryBudget.icon) {
-        "restaurant" -> Icons.Rounded.Restaurant
-        "shopping_bag" -> Icons.Rounded.ShoppingBag
-        "directions_car" -> Icons.Rounded.DirectionsCar
-        "receipt_long" -> Icons.Rounded.ReceiptLong
-        "sports_esports" -> Icons.Rounded.SportsEsports
-        "school", "medical_services" -> Icons.Rounded.School
-        else -> Icons.Rounded.Category
+    var limitText by remember(categoryBudget.limit) {
+        mutableStateOf(formatNumberInput(categoryBudget.limit.toLong().toString()))
     }
 
     Card(
@@ -260,10 +301,15 @@ fun CategoryBudgetCard(
                 Surface(
                     modifier = Modifier.size(44.dp),
                     shape = RoundedCornerShape(14.dp),
-                    color = statusColor.copy(alpha = 0.12f)
+                    color = categoryColor.copy(alpha = 0.15f)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(imageVector = iconVector, contentDescription = null, tint = statusColor, modifier = Modifier.size(24.dp))
+                        Icon(
+                            imageVector = categoryIcon,
+                            contentDescription = null,
+                            tint = categoryColor,
+                            modifier = Modifier.size(24.dp)
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -281,14 +327,15 @@ fun CategoryBudgetCard(
                     )
                 }
 
-                // Editable limit field
+                // Editable limit field formatted as 3.000.000, 600.000,...
                 OutlinedTextField(
                     value = limitText,
                     onValueChange = { newValue ->
-                        limitText = newValue
-                        newValue.toDoubleOrNull()?.let { onLimitChanged(it) }
+                        val cleanDigits = newValue.replace(Regex("[^0-9]"), "")
+                        limitText = formatNumberInput(cleanDigits)
+                        cleanDigits.toDoubleOrNull()?.let { onLimitChanged(it) }
                     },
-                    modifier = Modifier.width(115.dp),
+                    modifier = Modifier.width(135.dp),
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -304,7 +351,7 @@ fun CategoryBudgetCard(
                     .fillMaxWidth()
                     .height(8.dp)
                     .clip(RoundedCornerShape(4.dp)),
-                color = statusColor,
+                color = progressColor,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant
             )
 

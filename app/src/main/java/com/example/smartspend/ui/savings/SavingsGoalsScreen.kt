@@ -20,6 +20,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.smartspend.data.local.entity.SavingsGoalEntity
+import com.example.smartspend.ui.budget.formatNumberInput
 import java.text.NumberFormat
 import java.util.*
 
@@ -121,8 +122,9 @@ fun SavingsGoalsScreen(
 
                         OutlinedTextField(
                             value = targetAmountStr,
-                            onValueChange = {
-                                targetAmountStr = it
+                            onValueChange = { newValue ->
+                                val clean = newValue.replace(Regex("[^0-9]"), "")
+                                targetAmountStr = formatNumberInput(clean)
                                 formError = null
                             },
                             label = { Text("Số tiền cần đạt (VNĐ)") },
@@ -156,7 +158,7 @@ fun SavingsGoalsScreen(
 
                         Button(
                             onClick = {
-                                val amt = targetAmountStr.toDoubleOrNull()
+                                val amt = targetAmountStr.replace(".", "").toDoubleOrNull()
                                 if (goalName.isBlank()) {
                                     formError = "Vui lòng nhập tên mục tiêu tiết kiệm."
                                     return@Button
@@ -273,8 +275,9 @@ fun SavingsGoalCard(
             OutlinedTextField(
                 value = currentAmountText,
                 onValueChange = { newValue ->
-                    currentAmountText = newValue
-                    val parsed = newValue.toDoubleOrNull() ?: 0.0
+                    val cleanDigits = newValue.replace(Regex("[^0-9]"), "")
+                    currentAmountText = formatNumberInput(cleanDigits)
+                    val parsed = cleanDigits.toDoubleOrNull() ?: 0.0
                     onUpdateAmount(parsed)
                 },
                 label = { Text("Số tiền đã tích lũy (VNĐ)") },
