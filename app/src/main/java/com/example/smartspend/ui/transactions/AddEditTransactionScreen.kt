@@ -104,6 +104,7 @@ fun AddEditTransactionScreen(
                     leadingIcon = {
                         Icon(imageVector = Icons.Rounded.AttachMoney, contentDescription = null)
                     },
+                    isError = uiState.showFieldErrors && uiState.amountHasError,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
@@ -118,6 +119,7 @@ fun AddEditTransactionScreen(
                     leadingIcon = {
                         Icon(imageVector = Icons.Rounded.EditNote, contentDescription = null)
                     },
+                    isError = uiState.showFieldErrors && uiState.descHasError,
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()

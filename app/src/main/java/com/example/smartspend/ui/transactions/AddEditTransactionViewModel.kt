@@ -20,6 +20,9 @@ data class AddEditTransactionState(
     val aiSuggestion: String? = null,
     val suggestedCategoryId: Long? = null,
     val categories: List<CategoryEntity> = emptyList(),
+    val showFieldErrors: Boolean = false,
+    val amountHasError: Boolean = false,
+    val descHasError: Boolean = false,
     val errorMessage: String? = null,
     val isSaved: Boolean = false,
     val isLoading: Boolean = false
@@ -41,7 +44,7 @@ class AddEditTransactionViewModel(
     }
 
     fun resetSavedState() {
-        _uiState.update { it.copy(isSaved = false, isLoading = false, errorMessage = null) }
+        _uiState.update { it.copy(isSaved = false, isLoading = false, errorMessage = null, showFieldErrors = false) }
     }
 
     fun resetState() {
@@ -86,7 +89,13 @@ class AddEditTransactionViewModel(
     }
 
     fun updateAmount(amount: String) {
-        _uiState.update { it.copy(amount = amount, errorMessage = null) }
+        _uiState.update {
+            it.copy(
+                amount = amount,
+                amountHasError = false,
+                errorMessage = if (it.descHasError) "Vui lòng nhập đầy đủ thông tin" else null
+            )
+        }
     }
 
     fun updateDescription(description: String) {
@@ -111,7 +120,8 @@ class AddEditTransactionViewModel(
                 description = description,
                 aiSuggestion = suggestion,
                 suggestedCategoryId = matchedCategory?.id,
-                errorMessage = null
+                descHasError = false,
+                errorMessage = if (state.amountHasError) "Vui lòng nhập đầy đủ thông tin" else null
             )
         }
     }
@@ -124,39 +134,44 @@ class AddEditTransactionViewModel(
     }
 
     fun updateCategory(categoryId: Long) {
-        _uiState.update { it.copy(categoryId = categoryId, aiSuggestion = null, errorMessage = null) }
+        _uiState.update { it.copy(categoryId = categoryId, aiSuggestion = null) }
     }
 
     fun applyAiSuggestion() {
         val suggestedId = _uiState.value.suggestedCategoryId
         if (suggestedId != null) {
-            _uiState.update { it.copy(categoryId = suggestedId, aiSuggestion = null, errorMessage = null) }
+            _uiState.update { it.copy(categoryId = suggestedId, aiSuggestion = null) }
         }
     }
 
     fun updateDate(date: String) {
-        _uiState.update { it.copy(date = date, errorMessage = null) }
+        _uiState.update { it.copy(date = date) }
     }
 
     fun updateAccount(account: String) {
-        _uiState.update { it.copy(account = account, errorMessage = null) }
+        _uiState.update { it.copy(account = account) }
     }
 
     fun saveTransaction() {
         val state = _uiState.value
         val amountValue = state.amount.toDoubleOrNull() ?: 0.0
+        val isAmountInvalid = amountValue <= 0.0
+        val isDescInvalid = state.description.isBlank()
 
-        if (amountValue <= 0.0) {
-            _uiState.update { it.copy(errorMessage = "Vui lòng nhập số tiền hợp lệ (lớn hơn 0 đ).") }
-            return
-        }
-        if (state.description.isBlank()) {
-            _uiState.update { it.copy(errorMessage = "Vui lòng nhập nội dung/diễn giải giao dịch.") }
+        if (isAmountInvalid || isDescInvalid) {
+            _uiState.update {
+                it.copy(
+                    showFieldErrors = true,
+                    amountHasError = isAmountInvalid,
+                    descHasError = isDescInvalid,
+                    errorMessage = "Vui lòng nhập đầy đủ thông tin"
+                )
+            }
             return
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, showFieldErrors = false) }
 
             val transaction = TransactionEntity(
                 id = transactionId ?: 0L,
