@@ -126,7 +126,8 @@ class SpendMateViewModel(
                 val query = text.trim().ifBlank { "Đọc hóa đơn trong ảnh và ghi lại giao dịch giúp mình." }
                 val replies = try {
                     askAi(query, imageBase64)
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    android.util.Log.e("SpendMateAI", "Error in askAi: ${e.message}", e)
                     if (imageBase64 != null) {
                         listOf(ChatMessage.Text("Mình chưa đọc được hóa đơn lúc này. Bạn thử lại sau hoặc nhập tay giúp mình nhé.", isAi = true))
                     } else {
