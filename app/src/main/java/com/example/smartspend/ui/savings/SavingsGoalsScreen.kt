@@ -77,9 +77,8 @@ fun SavingsGoalsScreen(
                 SavingsGoalCard(
                     goal = goal,
                     currencyFormat = currencyFormat,
-                    onDeposit = { amount ->
-                        viewModel.addDeposit(goal, amount)
-                        Toast.makeText(context, "Đã nạp ${currencyFormat.format(amount)} đ vào '${goal.title}'!", Toast.LENGTH_SHORT).show()
+                    onUpdateAmount = { newAmount ->
+                        viewModel.updateCurrentAmount(goal, newAmount)
                     },
                     onDelete = {
                         viewModel.deleteGoal(goal)
@@ -195,7 +194,7 @@ fun SavingsGoalsScreen(
 fun SavingsGoalCard(
     goal: SavingsGoalEntity,
     currencyFormat: NumberFormat,
-    onDeposit: (Double) -> Unit,
+    onUpdateAmount: (Double) -> Unit,
     onDelete: () -> Unit
 ) {
     val progress = if (goal.targetAmount > 0) (goal.currentAmount / goal.targetAmount).toFloat().coerceIn(0f, 1f) else 0f
@@ -203,9 +202,9 @@ fun SavingsGoalCard(
     val remainingMonths = 8
     val monthlyNeeded = if (remainingMonths > 0) (goal.targetAmount - goal.currentAmount).coerceAtLeast(0.0) / remainingMonths else 0.0
 
-    var showCustomDepositDialog by remember { mutableStateOf(false) }
-    var customDepositStr by remember { mutableStateOf("") }
-    var depositError by remember { mutableStateOf<String?>(null) }
+    var currentAmountText by remember(goal.currentAmount) {
+        mutableStateOf(if (goal.currentAmount > 0) goal.currentAmount.toLong().toString() else "")
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -268,88 +267,25 @@ fun SavingsGoalCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            Row(
+            // Direct input field for specific current saved amount
+            OutlinedTextField(
+                value = currentAmountText,
+                onValueChange = { newValue ->
+                    currentAmountText = newValue
+                    val parsed = newValue.toDoubleOrNull() ?: 0.0
+                    onUpdateAmount(parsed)
+                },
+                label = { Text("Số tiền đã tích lũy (VNĐ)") },
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { onDeposit(500000.0) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text("+500k")
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                leadingIcon = {
+                    Icon(imageVector = Icons.Rounded.Savings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 }
-                OutlinedButton(
-                    onClick = { onDeposit(1000000.0) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text("+1tr")
-                }
-                Button(
-                    onClick = { showCustomDepositDialog = true },
-                    modifier = Modifier.weight(1.2f),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(imageVector = Icons.Rounded.AddCard, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Nạp tiền")
-                }
-            }
+            )
         }
-    }
-
-    if (showCustomDepositDialog) {
-        AlertDialog(
-            onDismissRequest = { showCustomDepositDialog = false },
-            title = { Text("Nạp tiền vào '${goal.title}'") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Nhập số tiền bạn muốn tích lũy thêm:")
-                    OutlinedTextField(
-                        value = customDepositStr,
-                        onValueChange = {
-                            customDepositStr = it
-                            depositError = null
-                        },
-                        label = { Text("Số tiền nạp (VNĐ)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (depositError != null) {
-                        Text(
-                            text = depositError!!,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val amt = customDepositStr.toDoubleOrNull()
-                        if (amt == null || amt <= 0) {
-                            depositError = "Vui lòng nhập số tiền hợp lệ (>0 đ)."
-                            return@Button
-                        }
-                        onDeposit(amt)
-                        showCustomDepositDialog = false
-                        customDepositStr = ""
-                        depositError = null
-                    }
-                ) {
-                    Text("Xác nhận nạp")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCustomDepositDialog = false }) {
-                    Text("Hủy")
-                }
-            }
-        )
     }
 }

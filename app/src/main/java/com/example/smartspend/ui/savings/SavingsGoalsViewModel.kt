@@ -30,6 +30,13 @@ class SavingsGoalsViewModel(
         }
     }
 
+    fun updateCurrentAmount(goal: SavingsGoalEntity, newAmount: Double) {
+        viewModelScope.launch {
+            val updated = goal.copy(currentAmount = newAmount.coerceIn(0.0, goal.targetAmount))
+            repository.updateSavingsGoal(updated)
+        }
+    }
+
     fun addDeposit(goal: SavingsGoalEntity, amount: Double) {
         viewModelScope.launch {
             val updated = goal.copy(currentAmount = (goal.currentAmount + amount).coerceAtMost(goal.targetAmount))
