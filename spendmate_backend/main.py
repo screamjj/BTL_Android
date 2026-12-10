@@ -202,7 +202,15 @@ async def chat(req: ChatRequest, x_app_token: str = Header(default="")):
     except httpx.HTTPError:
         raise HTTPException(504, "Không kết nối được tới Gemini.")
     if r.status_code != 200:
-        raise HTTPException(502, f"Gemini lỗi {r.status_code}")
+        print(f"[ERROR] Gemini API returned status {r.status_code}: {r.text}")
+        err_detail = f"Gemini lỗi {r.status_code}"
+        try:
+            err_json = r.json()
+            if "error" in err_json and "message" in err_json["error"]:
+                err_detail += f": {err_json['error']['message']}"
+        except Exception:
+            pass
+        raise HTTPException(502, err_detail)
 
     data = r.json()
     cands = data.get("candidates") or []
