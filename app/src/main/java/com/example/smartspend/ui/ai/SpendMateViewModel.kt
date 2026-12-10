@@ -128,12 +128,11 @@ class SpendMateViewModel(
                     askAi(query, imageBase64)
                 } catch (_: Exception) {
                     if (imageBase64 != null) {
-                        listOf(ChatMessage.Text("Mình chưa đọc được hóa đơn lúc này (AI đang không khả dụng). Bạn thử lại sau hoặc nhập tay giúp mình nhé.", isAi = true))
+                        listOf(ChatMessage.Text("Mình chưa đọc được hóa đơn lúc này. Bạn thử lại sau hoặc nhập tay giúp mình nhé.", isAi = true))
                     } else {
                         val fallback = try { processAiResponse(query) }
                         catch (_: Exception) { ChatMessage.Text("Xin lỗi, mình gặp lỗi khi xử lý yêu cầu này. Bạn thử lại giúp mình nhé.", isAi = true) }
-                        val note = ChatMessage.Text("(Trợ lý AI đang không khả dụng, mình trả lời ở chế độ cơ bản.)", isAi = true)
-                        listOf(note, fallback)
+                        listOf(fallback)
                     }
                 }
                 _uiState.update { it.copy(messages = it.messages + replies) }
