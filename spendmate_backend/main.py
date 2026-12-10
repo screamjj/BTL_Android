@@ -1,18 +1,19 @@
-"""SpendMate AI proxy.
-
-Giữ API key Gemini ở server, nhận lịch sử hội thoại từ app, gọi Gemini với
-danh sách tool, rồi trả về text hoặc yêu cầu gọi hàm. Các hàm nghiệp vụ chạy
-trên app (dữ liệu nằm trong Room của người dùng), nên server không đọc và
-không lưu dữ liệu tài chính.
+"""SpendMate AI proxy & MongoDB REST API.
 """
 import os
 import time
 from collections import defaultdict, deque
+from typing import Optional, List, Dict, Any
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel
+
+try:
+    from mongo_repo import get_repo
+except ImportError:
+    get_repo = None
 
 load_dotenv()
 
@@ -129,17 +130,26 @@ TOOLS = [{"functionDeclarations": [
          "required": ["title", "amount", "confirmed"]}},
 ]}]
 
-app = FastAPI(title="SpendMate AI Proxy")
+app = FastAPI(title="SpendMate AI Proxy & Data API")
 _hits: dict[str, deque] = defaultdict(deque)
 
 
 class ChatRequest(BaseModel):
-    contents: list[dict]      # lịch sử theo định dạng Gemini (role + parts)
-    today: str                # yyyy-MM-dd theo giờ thiết bị
-    client_id: str = "anon"   # chỉ dùng để giới hạn tần suất
-    persona: str = "happy"    # happy | sad | angry
-    rules: list[str] = []     # quy tắc phân loại người dùng đã dặn, dạng "từ khóa -> danh mục"
-    categories: list[str] = []  # tên danh mục hiện có để AI chọn đúng
+    contents: list[dict]
+    today: str
+    client_id: str = "anon"
+    persona: str = "happy"
+    rules: list[str] = []
+    categories: list[str] = []
+
+
+class PhoneLoginReq(BaseModel):
+    phoneNumber: str
+
+
+class GoogleLoginReq(BaseModel):
+    email: str
+    displayName: str = ""
 
 
 def _system_prompt(req: ChatRequest) -> str:
@@ -164,7 +174,6 @@ def _rate_limit(client_id: str):
 
 
 def _trim(contents: list[dict]) -> list[dict]:
-    """Giữ N lượt gần nhất, bắt đầu từ tin nhắn text của user để không làm vỡ cặp functionCall/Response."""
     if len(contents) <= MAX_CONTENTS:
         return contents
     cut = contents[-MAX_CONTENTS:]
@@ -219,8 +228,202 @@ async def chat(req: ChatRequest, x_app_token: str = Header(default="")):
     content = cands[0]["content"]
     parts = content.get("parts", [])
     return {
-        "content": content,  # app lưu nguyên để gửi lại (giữ thought signature nếu có)
+        "content": content,
         "text": "".join(p.get("text", "") for p in parts if "functionCall" not in p),
         "function_calls": [p["functionCall"] for p in parts if "functionCall" in p],
         "tokens": data.get("usageMetadata", {}).get("totalTokenCount"),
     }
+
+
+# ==========================================
+# REST API ENDPOINTS FOR MONGODB DATA SYNC
+# ==========================================
+
+# Users
+@app.get("/api/users/by-email")
+def get_user_by_email(email: str):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    user = get_repo().get_user_by_email(email)
+    if not user:
+        raise HTTPException(404, "User không tồn tại.")
+    return user
+
+
+@app.get("/api/users/by-phone")
+def get_user_by_phone(phoneNumber: str):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    user = get_repo().get_user_by_phone(phoneNumber)
+    if not user:
+        raise HTTPException(404, "User không tồn tại.")
+    return user
+
+
+@app.post("/api/users/register")
+def register_user(user: Dict[str, Any]):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    return get_repo().insert_user(user)
+
+
+@app.post("/api/users/login-phone")
+def login_or_register_phone(req: PhoneLoginReq):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    return get_repo().login_or_register_phone(req.phoneNumber)
+
+
+@app.post("/api/users/login-google")
+def login_or_register_google(req: GoogleLoginReq):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    return get_repo().login_or_register_google(req.email, req.displayName)
+
+
+# Categories
+@app.get("/api/categories")
+def get_categories(userId: int = 1):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    return get_repo().get_categories(user_id=userId)
+
+
+@app.post("/api/categories")
+def insert_category(category: Dict[str, Any]):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    return get_repo().insert_category(category)
+
+
+# Transactions
+@app.get("/api/transactions")
+def get_transactions(userId: int = 1):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    return get_repo().get_transactions(user_id=userId)
+
+
+@app.get("/api/transactions/ai-drafts")
+def get_ai_draft_transactions(userId: int = 1):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    return get_repo().get_ai_draft_transactions(user_id=userId)
+
+
+@app.post("/api/transactions")
+def insert_transaction(transaction: Dict[str, Any], userId: int = 1):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    return get_repo().insert_transaction(transaction, user_id=userId)
+
+
+@app.put("/api/transactions/{tx_id}")
+def update_transaction(tx_id: int, transaction: Dict[str, Any], userId: int = 1):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    res = get_repo().update_transaction(tx_id, transaction, user_id=userId)
+    if not res:
+        raise HTTPException(404, "Giao dịch không tồn tại.")
+    return res
+
+
+@app.delete("/api/transactions/{tx_id}")
+def delete_transaction(tx_id: int, userId: int = 1):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    ok = get_repo().delete_transaction(tx_id, user_id=userId)
+    if not ok:
+        raise HTTPException(404, "Giao dịch không tồn tại.")
+    return {"ok": True}
+
+
+# Budgets
+@app.get("/api/budgets")
+def get_budgets_by_month(month: str, userId: int = 1):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    return get_repo().get_budgets(month=month, user_id=userId)
+
+
+@app.post("/api/budgets")
+def insert_budget(budget: Dict[str, Any], userId: int = 1):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    return get_repo().insert_budget(budget, user_id=userId)
+
+
+# Savings Goals
+@app.get("/api/savings-goals")
+def get_savings_goals(userId: int = 1):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    return get_repo().get_savings_goals(user_id=userId)
+
+
+@app.post("/api/savings-goals")
+def insert_savings_goal(goal: Dict[str, Any], userId: int = 1):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    return get_repo().insert_savings_goal(goal, user_id=userId)
+
+
+@app.put("/api/savings-goals/{goal_id}")
+def update_savings_goal(goal_id: int, goal: Dict[str, Any], userId: int = 1):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    res = get_repo().update_savings_goal(goal_id, goal, user_id=userId)
+    if not res:
+        raise HTTPException(404, "Mục tiêu tiết kiệm không tồn tại.")
+    return res
+
+
+@app.delete("/api/savings-goals/{goal_id}")
+def delete_savings_goal(goal_id: int, userId: int = 1):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    ok = get_repo().delete_savings_goal(goal_id, user_id=userId)
+    if not ok:
+        raise HTTPException(404, "Mục tiêu tiết kiệm không tồn tại.")
+    return {"ok": True}
+
+
+# AI Rules
+@app.get("/api/ai-rules")
+def get_ai_rules(userId: int = 1):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    return get_repo().get_ai_rules(user_id=userId)
+
+
+@app.post("/api/ai-rules")
+def insert_ai_rule(rule: Dict[str, Any], userId: int = 1):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    return get_repo().insert_ai_rule(rule, user_id=userId)
+
+
+@app.delete("/api/ai-rules/{rule_id}")
+def delete_ai_rule(rule_id: int, userId: int = 1):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    ok = get_repo().delete_ai_rule(rule_id, user_id=userId)
+    if not ok:
+        raise HTTPException(404, "Quy tắc AI không tồn tại.")
+    return {"ok": True}
+
+
+# Sync & Clear
+@app.get("/api/sync")
+def get_sync_data(userId: int = 1):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    return get_repo().get_all(user_id=userId)
+
+
+@app.post("/api/clear-all")
+def clear_all_data(userId: int = 1):
+    if not get_repo:
+        raise HTTPException(500, "MongoRepository chưa được import.")
+    get_repo().clear_all_data(user_id=userId)
+    return {"ok": True}
