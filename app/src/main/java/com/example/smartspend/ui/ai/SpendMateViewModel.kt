@@ -163,7 +163,7 @@ class SpendMateViewModel(
             }
             val drafts = mutableListOf<ChatMessage.DraftCard>()
             var finalText = ""
-            repeat(SpendMateConfig.MAX_TOOL_ROUNDS) { round ->
+            for (round in 0 until SpendMateConfig.MAX_TOOL_ROUNDS) {
                 val turn = aiClient.chat(history, todayStr, persona, ruleLines, catNames)
                 history.put(turn.content)
 
@@ -174,7 +174,10 @@ class SpendMateViewModel(
                     parts.getJSONObject(0).put("text", "[Đã gửi ảnh hóa đơn] $query")
                 }
 
-                if (turn.calls.isEmpty()) { finalText = turn.text; return@repeat }
+                if (turn.calls.isEmpty()) {
+                    finalText = turn.text
+                    break
+                }
 
                 val responses = JSONArray()
                 for ((name, args) in turn.calls) {
