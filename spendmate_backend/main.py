@@ -19,7 +19,7 @@ load_dotenv()
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
-APP_TOKEN = os.environ.get("APP_TOKEN", "")          # token dùng chung giữa app và server
+APP_TOKEN = os.environ.get("APP_TOKEN", "spendmate_secret_token_2026")          # token dùng chung giữa app và server
 MAX_CONTENTS = int(os.environ.get("MAX_CONTENTS", "24"))   # giới hạn độ dài hội thoại
 RATE_LIMIT_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MIN", "20"))
 

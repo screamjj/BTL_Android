@@ -131,15 +131,55 @@ class LoginViewModel(
             }
 
             val otp = String.format("%06d", Random.nextInt(100000, 999999))
-            currentGeneratedRegisterOtp = otp
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    showRegisterOtpDialog = true,
-                    registerOtpInput = "",
-                    registerOtpSent = true,
-                    registerOtpMessage = "Mã OTP 6 số ($otp) đã được tạo và gửi đến $email."
-                )
+            val result = EmailOtpSender.sendOtpEmail(email, otp)
+
+            if (result.isSuccess) {
+                currentGeneratedRegisterOtp = otp
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        showRegisterOtpDialog = true,
+                        registerOtpInput = "",
+                        registerOtpSent = true,
+                        registerOtpMessage = "Mã OTP 6 số đã được gửi đến $email. Vui lòng kiểm tra hộp thư (kể cả thư rác/spam)."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = result.exceptionOrNull()?.localizedMessage ?: "Gửi email OTP đăng ký thất bại."
+                    )
+                }
+            }
+        }
+    }
+
+    fun resendRegisterOtp() {
+        val email = _uiState.value.email.trim()
+        if (email.isEmpty()) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            val otp = String.format("%06d", Random.nextInt(100000, 999999))
+            val result = EmailOtpSender.sendOtpEmail(email, otp)
+
+            if (result.isSuccess) {
+                currentGeneratedRegisterOtp = otp
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        registerOtpInput = "",
+                        registerOtpMessage = "Mã OTP 6 số mới đã được gửi đến $email. Vui lòng kiểm tra hộp thư."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = result.exceptionOrNull()?.localizedMessage ?: "Gửi lại mã OTP thất bại."
+                    )
+                }
             }
         }
     }

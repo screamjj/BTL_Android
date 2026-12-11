@@ -128,11 +128,12 @@ class SpendMateViewModel(
                     askAi(query, imageBase64)
                 } catch (e: Exception) {
                     android.util.Log.e("SpendMateAI", "Error in askAi: ${e.message}", e)
+                    val errMsg = e.localizedMessage ?: "Lỗi kết nối AI"
                     if (imageBase64 != null) {
-                        listOf(ChatMessage.Text("Mình chưa đọc được hóa đơn lúc này. Bạn thử lại sau hoặc nhập tay giúp mình nhé.", isAi = true))
+                        listOf(ChatMessage.Text("Mình chưa đọc được hóa đơn lúc này ($errMsg). Vui lòng kiểm tra GEMINI_API_KEY trong file spendmate_backend/.env và khởi chạy backend server nhé.", isAi = true))
                     } else {
                         val fallback = try { processAiResponse(query) }
-                        catch (_: Exception) { ChatMessage.Text("Xin lỗi, mình gặp lỗi khi xử lý yêu cầu này. Bạn thử lại giúp mình nhé.", isAi = true) }
+                        catch (_: Exception) { ChatMessage.Text("Xin lỗi, mình gặp lỗi khi xử lý yêu cầu ($errMsg). Bạn thử lại giúp mình nhé.", isAi = true) }
                         listOf(fallback)
                     }
                 }

@@ -65,6 +65,7 @@ fun LoginScreen(
             errorMessage = uiState.errorMessage,
             isLoading = uiState.isLoading,
             onOtpChange = viewModel::updateRegisterOtpInput,
+            onResendOtp = viewModel::resendRegisterOtp,
             onConfirm = viewModel::confirmRegisterOtp,
             onDismiss = viewModel::dismissRegisterOtpDialog
         )
@@ -332,6 +333,7 @@ private fun RegisterOtpDialog(
     errorMessage: String?,
     isLoading: Boolean,
     onOtpChange: (String) -> Unit,
+    onResendOtp: () -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -373,6 +375,14 @@ private fun RegisterOtpDialog(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                TextButton(
+                    onClick = onResendOtp,
+                    enabled = !isLoading,
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Text("Gửi lại mã OTP")
+                }
 
                 if (errorMessage != null) {
                     Text(
