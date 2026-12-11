@@ -28,7 +28,7 @@ object SpendMateConfig {
     // Emulator: 10.0.2.2 trỏ về máy chạy server. Máy thật: đổi thành IP LAN hoặc URL https đã deploy.
     const val BASE_URL = "http://10.0.2.2:8000"
     // Phải trùng APP_TOKEN trên server. Đây chỉ là chốt chặn nhẹ, KHÔNG phải nơi giữ API key Gemini.
-    const val APP_TOKEN = "doi-chuoi-nay"
+    const val APP_TOKEN = "spendmate_secret_token_2026"
     const val MAX_TOOL_ROUNDS = 5
     const val MAX_HISTORY = 30
 }
